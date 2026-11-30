@@ -1,0 +1,50 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "f06b688d_cca3d667",
+        "filename": "src/com/android/wallpaper/picker/customization/ui/CustomizationPickerFragment.kt",
+        "patchSetId": 2
+      },
+      "lineNbr": 463,
+      "author": {
+        "id": 11883
+      },
+      "writtenOn": "2026-11-30T17:23:09Z",
+      "side": 1,
+      "message": "can\u0027t we do this unconditionally?",
+      "range": {
+        "startLine": 446,
+        "startChar": 0,
+        "endLine": 463,
+        "endChar": 21
+      },
+      "revId": "a22aa073addf96532a2bed02f665fd3fe513cba7",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3906f75c_a005d76d",
+        "filename": "src/com/android/wallpaper/picker/customization/ui/view/WallpaperPickerEntry.kt",
+        "patchSetId": 2
+      },
+      "lineNbr": 151,
+      "author": {
+        "id": 11883
+      },
+      "writtenOn": "2026-11-30T17:23:09Z",
+      "side": 1,
+      "message": "why this addition?",
+      "range": {
+        "startLine": 151,
+        "startChar": 0,
+        "endLine": 151,
+        "endChar": 76
+      },
+      "revId": "a22aa073addf96532a2bed02f665fd3fe513cba7",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}

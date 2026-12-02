@@ -72,6 +72,30 @@
       "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "b33e5256_e78fecdc",
+        "filename": "src/com/android/wallpaper/picker/customization/ui/CustomizationPickerFragment.kt",
+        "patchSetId": 2
+      },
+      "lineNbr": 463,
+      "author": {
+        "id": 15346
+      },
+      "writtenOn": "2026-12-02T12:54:42Z",
+      "side": 1,
+      "message": "I rebased without removing it accidentally oops",
+      "parentUuid": "8ebf42b0_5057ee85",
+      "range": {
+        "startLine": 446,
+        "startChar": 0,
+        "endLine": 463,
+        "endChar": 21
+      },
+      "revId": "a22aa073addf96532a2bed02f665fd3fe513cba7",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "3906f75c_a005d76d",

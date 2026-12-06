@@ -25,6 +25,7 @@ import android.service.wallpaper.IWallpaperEngine
 import com.android.wallpaper.config.BaseFlags
 import com.android.wallpaper.effects.EffectsController
 import com.android.wallpaper.picker.data.WallpaperModel.LiveWallpaperModel
+import com.android.wallpaper.picker.di.modules.BackgroundDispatcher
 import com.android.wallpaper.util.ExtendedWallpaperEffectsUtils.isExtendedEffectWallpaper
 import com.android.wallpaper.util.WallpaperConnection.WhichPreview
 import com.android.wallpaper.util.toDescription
@@ -32,11 +33,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.scopes.ActivityRetainedScoped
 import java.lang.ref.WeakReference
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private data class ConnectionKey(
     val packageName: String,
@@ -57,6 +61,7 @@ class LiveWallpaperConnectionUtils
 constructor(
     @ApplicationContext private val context: Context,
     private val effectsController: EffectsController,
+    @BackgroundDispatcher private val bgDispatcher: CoroutineDispatcher,
 ) {
 
     private val connectionMap: MutableMap<ConnectionKey, Deferred<LiveWallpaperConnection>> =
@@ -70,6 +75,24 @@ constructor(
                     "refactor_wallpaper_preview_screen_flag is turned on."
             )
         }
+    }
+
+    /** Returns a list of all of the currently active preview engines. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun getPreviewEngines(id: String?): List<IWallpaperEngine> {
+        return connectionMap
+            .map { (key, connection) ->
+                if (key.descriptionId != id) return@map null
+                val c =
+                    try {
+                        connection.getCompleted()
+                    } catch (e: IllegalStateException) {
+                        null
+                    }
+                c?.wallpaperEngine?.get()
+            }
+            .filterNotNull()
+            .toList()
     }
 
     /**
@@ -86,7 +109,6 @@ constructor(
      * @return A [LiveWallpaperConnection] representing the active binding and engine.
      */
     suspend fun connect(
-        context: Context,
         wallpaperModel: LiveWallpaperModel,
         forceSingleEngine: Boolean,
         destinationFlag: Int,
@@ -95,8 +117,7 @@ constructor(
         displayId: Int,
         whichPreview: WhichPreview,
         onEngineCreated: (engine: IWallpaperEngine) -> Unit,
-        onWallpaperColorsChanged:
-            (colors: WallpaperColors?, displayId: Int, persistedColors: WallpaperColors?) -> Unit,
+        onWallpaperColorsChanged: (colors: WallpaperColors) -> Unit,
     ): LiveWallpaperConnection {
         val connectionKey: ConnectionKey =
             getConnectionKey(
@@ -149,12 +170,15 @@ constructor(
      * be called during teardown (e.g., in `onDestroy`) to prevent memory leaks and ensure that
      * external wallpaper service bindings are released.
      */
-    suspend fun disconnectAll() {
-        mutex.withLock {
-            connectionMap.values.forEach { connection -> connection.await().disconnect(context) }
-            connectionMap.clear()
+    suspend fun disconnectAll() =
+        withContext(bgDispatcher) {
+            mutex.withLock {
+                connectionMap.values.forEach { connection ->
+                    connection.await().disconnect(context)
+                }
+                connectionMap.clear()
+            }
         }
-    }
 
     private suspend fun createConnection(
         context: Context,
@@ -165,8 +189,7 @@ constructor(
         displayId: Int,
         whichPreview: WhichPreview,
         onEngineCreated: (engine: IWallpaperEngine) -> Unit,
-        onWallpaperColorsChanged:
-            (colors: WallpaperColors?, displayId: Int, persistedColors: WallpaperColors?) -> Unit,
+        onWallpaperColorsChanged: (colors: WallpaperColors) -> Unit,
     ): LiveWallpaperConnection {
         // Bind wallpaper service
         val (serviceConnection, wallpaperService) =
@@ -197,6 +220,17 @@ constructor(
             wallpaperService = WeakReference(wallpaperService),
             windowToken = WeakReference(windowToken),
         )
+    }
+
+    /** Disconnect all connections with the specified package name. */
+    suspend fun disconnect(packageName: String) {
+        mutex.withLock {
+            connectionMap.apply {
+                filterKeys { key -> key.packageName == packageName }
+                    .keys
+                    .forEach { engineKey -> remove(engineKey)?.await()?.disconnect(context) }
+            }
+        }
     }
 
     /**

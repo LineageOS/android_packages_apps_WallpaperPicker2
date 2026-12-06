@@ -38,6 +38,8 @@ import android.view.SurfaceView
 import android.view.SurfaceView.SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.view.ViewTreeObserver.OnWindowVisibilityChangeListener
 import androidx.core.os.bundleOf
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
@@ -81,7 +83,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -92,6 +93,8 @@ object PreviewBinder {
 
     interface PreviewBinding {
         fun releasePreview()
+
+        fun cleanWallpaperPreview()
     }
 
     fun bindSinglePreviews(
@@ -267,12 +270,15 @@ object PreviewBinder {
             MutableStateFlow(null)
         val workspaceSurfaceControl: MutableStateFlow<SurfaceControl?> = MutableStateFlow(null)
         var surfaceViewCallback: SurfaceViewUtils.SurfaceCallback? = null
+        var viewTreeObserver: ViewTreeObserver? = null
+        var onWindowVisibilityChangeListener: OnWindowVisibilityChangeListener? = null
+
         /**
          * This flag is used specifically for the case of rendering live wallpaper cycle when a
          * surface is destroyed before.
          *
          * [renderLiveWallpaperPreview] will connect to an external wallpaper. In the case of
-         * surface is destroyed and created again by device screen of and on, if connecting to the
+         * surface is destroyed and created again by device screen off and on, if connecting to the
          * external wallpaper too early before the surface is created, we will encounter a race
          * condition and a potential black screen throttles for 5 seconds.
          */
@@ -285,12 +291,19 @@ object PreviewBinder {
             workspaceSurfaceControl.value = null
         }
 
-        fun releasePreview() {
-            cleanupWorkspacePreview()
+        fun cleanWallpaperPreview() {
             wallpaperSurfaceControl.value?.release()
             wallpaperSurfaceControl.value = null
             surfaceViewCallback?.let { preview.holder.removeCallback(it) }
             surfaceViewCallback = null
+            // Reset the surfaceDestroyed to make sure it does not block live wallpaper connection
+            // generation.
+            surfaceDestroyed.value = false
+        }
+
+        fun releasePreview() {
+            cleanupWorkspacePreview()
+            cleanWallpaperPreview()
         }
 
         // Set fixed size as the size of the correspondent display, which is the largest size a
@@ -319,7 +332,6 @@ object PreviewBinder {
                             val forceSingleEngine = wallpaper.shouldEnforceSingleEngine()
                             val liveWallpaperSurfaceControl: WallpaperSurfaceControl.Live? =
                                 renderLiveWallpaperPreview(
-                                    context = applicationContext,
                                     wallpaperModel = wallpaper,
                                     forceSingleEngine = forceSingleEngine,
                                     displaySize = displaySize,
@@ -333,9 +345,18 @@ object PreviewBinder {
                                     destinationFlag = previewTarget.screen.toFlag(),
                                     liveWallpaperConnectionUtils = liveWallpaperConnectionUtils,
                                     onEngineCreated = { engine ->
-                                        preview.viewTreeObserver
-                                            .addOnWindowVisibilityChangeListener { visibility ->
-                                                engine.trySetIsVisible(visibility == View.VISIBLE)
+                                        viewTreeObserver =
+                                            preview.viewTreeObserver.apply {
+                                                addOnWindowVisibilityChangeListener(
+                                                    OnWindowVisibilityChangeListener { visibility ->
+                                                            engine.trySetIsVisible(
+                                                                visibility == View.VISIBLE
+                                                            )
+                                                        }
+                                                        .also {
+                                                            onWindowVisibilityChangeListener = it
+                                                        }
+                                                )
                                             }
                                         if (!wallpaperPreviewOnly) {
                                             // Set up on apply live wallpaper callback
@@ -345,9 +366,10 @@ object PreviewBinder {
                                             )
                                         }
                                     },
-                                    onWallpaperColorsChanged = { colors, displayId, persistedColors
-                                        ->
-                                        // TODO(b/423956081): Handle color updates.
+                                    onWallpaperColorsChanged = { colors ->
+                                        viewModel.setWallpaperConnectionColors(
+                                            WallpaperColorsModel.Loaded(colors)
+                                        )
                                     },
                                     onDispatchTouchEventReady =
                                         if (wallpaperPreviewOnly) null
@@ -399,45 +421,57 @@ object PreviewBinder {
 
                 launch {
                     combine(
-                            wallpaperSurfaceControl.filterNotNull(),
-                            if (wallpaperPreviewOnly) flowOf(null)
-                            else workspaceSurfaceControl.filterNotNull(),
+                            wallpaperSurfaceControl,
+                            if (wallpaperPreviewOnly) flowOf(null) else workspaceSurfaceControl,
                             ::Pair,
                         )
                         .collect { (wallpaperSurfaceControl, workspaceSurfaceControl) ->
-                            surfaceViewCallback?.let { preview.holder.removeCallback(it) }
-                            preview.holder.addCallback(
-                                object : SurfaceViewUtils.SurfaceCallback {
-                                        override fun surfaceCreated(holder: SurfaceHolder) {
-                                            surfaceDestroyed.value = false
-                                            preview.reparentWallpaper(wallpaperSurfaceControl)
-                                            if (workspaceSurfaceControl != null) {
-                                                preview.reparentWorkspace(workspaceSurfaceControl)
-                                            }
-                                            viewModel.setPreviewReady2(
-                                                previewTarget = previewTarget,
-                                                isReady = true,
-                                            )
-                                        }
-
-                                        override fun surfaceDestroyed(holder: SurfaceHolder) {
-                                            surfaceDestroyed.value = true
-                                        }
-                                    }
-                                    .also { surfaceViewCallback = it }
-                            )
-                            if (!preview.isVisible) {
-                                // When SurfaceView turns from not visible to visible,
-                                // it will trigger surfaceCreated.
-                                preview.isVisible = true
+                            if (
+                                wallpaperSurfaceControl == null ||
+                                    (!wallpaperPreviewOnly && workspaceSurfaceControl == null)
+                            ) {
+                                // Do nothing if wallpaper or workspace is not ready.
+                                viewModel.setPreviewReady2(
+                                    previewTarget = previewTarget,
+                                    isReady = false,
+                                )
                             } else {
-                                // This is a workaround to force trigger a surfaceCreated from the
-                                // SurfaceView, where the reparent transactions can work the most
-                                // reliably.
-                                val parentView: ViewGroup? = preview.parent as? ViewGroup
-                                parentView?.let {
-                                    it.removeView(preview)
-                                    it.addView(preview)
+                                surfaceViewCallback?.let { preview.holder.removeCallback(it) }
+                                preview.holder.addCallback(
+                                    object : SurfaceViewUtils.SurfaceCallback {
+                                            override fun surfaceCreated(holder: SurfaceHolder) {
+                                                surfaceDestroyed.value = false
+                                                preview.reparentWallpaper(wallpaperSurfaceControl)
+                                                if (workspaceSurfaceControl != null) {
+                                                    preview.reparentWorkspace(
+                                                        workspaceSurfaceControl
+                                                    )
+                                                }
+                                                viewModel.setPreviewReady2(
+                                                    previewTarget = previewTarget,
+                                                    isReady = true,
+                                                )
+                                            }
+
+                                            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                                surfaceDestroyed.value = true
+                                            }
+                                        }
+                                        .also { surfaceViewCallback = it }
+                                )
+                                if (!preview.isVisible) {
+                                    // When SurfaceView turns from not visible to visible,
+                                    // it will trigger surfaceCreated.
+                                    preview.isVisible = true
+                                } else {
+                                    // This is a workaround to force trigger a surfaceCreated from
+                                    // the SurfaceView, where the reparent transactions can work the
+                                    // most reliably.
+                                    val parentView: ViewGroup? = preview.parent as? ViewGroup
+                                    parentView?.let {
+                                        it.removeView(preview)
+                                        it.addView(preview)
+                                    }
                                 }
                             }
                         }
@@ -448,13 +482,25 @@ object PreviewBinder {
         }
         return object : PreviewBinding {
             override fun releasePreview() {
+                val currentObserver = viewTreeObserver
+                val currentOnWindowVisibilityChangeListener = onWindowVisibilityChangeListener
+                if (currentObserver != null && currentOnWindowVisibilityChangeListener != null) {
+                    currentObserver.removeOnWindowVisibilityChangeListener(
+                        currentOnWindowVisibilityChangeListener
+                    )
+                }
+                viewTreeObserver = null
+                onWindowVisibilityChangeListener = null
                 releasePreview()
+            }
+
+            override fun cleanWallpaperPreview() {
+                cleanWallpaperPreview()
             }
         }
     }
 
     private suspend fun renderLiveWallpaperPreview(
-        context: Context,
         wallpaperModel: LiveWallpaperModel,
         forceSingleEngine: Boolean,
         displaySize: Point,
@@ -464,13 +510,11 @@ object PreviewBinder {
         destinationFlag: Int,
         liveWallpaperConnectionUtils: LiveWallpaperConnectionUtils,
         onEngineCreated: (engine: IWallpaperEngine) -> Unit,
-        onWallpaperColorsChanged:
-            (colors: WallpaperColors?, displayId: Int, persistedColors: WallpaperColors?) -> Unit,
+        onWallpaperColorsChanged: (colors: WallpaperColors) -> Unit,
         onDispatchTouchEventReady: ((onDispatchTouchEvent: (event: MotionEvent) -> Unit) -> Unit)?,
     ): WallpaperSurfaceControl.Live? {
         val connection: LiveWallpaperConnection =
             liveWallpaperConnectionUtils.connect(
-                context = context,
                 wallpaperModel = wallpaperModel,
                 forceSingleEngine = forceSingleEngine,
                 destinationFlag = destinationFlag,
@@ -529,7 +573,7 @@ object PreviewBinder {
                     displaySize = displaySize,
                     scaleImageViewSize = scaleImageViewSize,
                 )
-                onDispatchTouchEventReady.invoke(getOnDispatchTouchEvent(this))
+                onDispatchTouchEventReady.invoke(getOnDispatchTouchEventForStaticWallpaper(this))
             }
         }
         val surfaceControlViewHost =
@@ -578,7 +622,9 @@ object PreviewBinder {
         }
     }
 
-    private fun getOnDispatchTouchEvent(view: View): (event: MotionEvent) -> Unit {
+    private fun getOnDispatchTouchEventForStaticWallpaper(
+        view: View
+    ): (event: MotionEvent) -> Unit {
         return { event: MotionEvent -> view.dispatchTouchEvent(event) }
     }
 
@@ -671,12 +717,12 @@ object PreviewBinder {
                     extras,
                     object : PreviewUtils.WorkspacePreviewCallback {
                         override fun onPreviewRendered(resultBundle: Bundle?) {
-                            val surfaceControl: SurfaceControl? =
-                                resultBundle?.let {
-                                    SurfaceViewUtils.getSurfacePackage(it)?.surfaceControl
-                                }
-                            val surfaceCallback: Message? =
-                                resultBundle?.let { SurfaceViewUtils.getCallback(resultBundle) }
+                            val surfaceControl: SurfaceControl? = resultBundle?.let {
+                                SurfaceViewUtils.getSurfacePackage(it)?.surfaceControl
+                            }
+                            val surfaceCallback: Message? = resultBundle?.let {
+                                SurfaceViewUtils.getCallback(resultBundle)
+                            }
                             if (surfaceControl != null && surfaceCallback != null) {
                                 continuation.resume(
                                     WorkspaceRenderResult(surfaceControl, surfaceCallback)

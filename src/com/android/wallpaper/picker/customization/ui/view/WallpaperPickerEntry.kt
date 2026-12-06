@@ -24,12 +24,14 @@ import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.Gravity
-import android.view.ViewTreeObserver
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.ui.platform.ComposeView
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.view.doOnLayout
 import androidx.core.view.isInvisible
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.android.wallpaper.R
 import com.android.wallpaper.config.BaseFlags
@@ -54,8 +56,8 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
     }
 
     val collapsedButton: TextView
-    val moreWallpapersButton: TextView
-    val suggestedPhotosText: TextView
+    var moreWallpapersButton: TextView? = null
+    var suggestedPhotosText: TextView? = null
     val wallpaperCarousel: RecyclerView?
     val wallpaperCarouselDesktop: ComposeView?
 
@@ -78,9 +80,12 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
 
     init {
         val shouldShowDesktopUi = BaseFlags.get(context).shouldShowDesktopUi(context)
+        val isPromoUi = BaseFlags.get(context).isPromoUi()
         val layoutResource =
             if (shouldShowDesktopUi) {
                 R.layout.wallpaper_picker_entry_desktop
+            } else if (isPromoUi) {
+                R.layout.wallpaper_picker_entry_promo
             } else {
                 R.layout.wallpaper_picker_entry
             }
@@ -88,8 +93,13 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
 
         collapsedButton =
             requireViewById(R.id.customization_option_entry_wallpaper_collapsed_button)
-        moreWallpapersButton = requireViewById(R.id.more_wallpapers_button)
-        suggestedPhotosText = requireViewById(R.id.wallpaper_picker_entry_title)
+        if (!isPromoUi) {
+            moreWallpapersButton = requireViewById(R.id.more_wallpapers_button)
+            suggestedPhotosText = requireViewById(R.id.wallpaper_picker_entry_title)
+        } else if (shouldShowDesktopUi) {
+            findViewById<View>(R.id.more_wallpapers_button)?.isVisible = false
+            suggestedPhotosText = requireViewById(R.id.wallpaper_picker_entry_title)
+        }
         wallpaperCarousel =
             if (!shouldShowDesktopUi) requireViewById(R.id.wallpaper_carousel) else null
         wallpaperCarouselDesktop =
@@ -110,46 +120,38 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
         clipChildren = false
         clipToPadding = false
 
-        // Use a ViewTreeObserver to get dimensions after the first layout pass
-        viewTreeObserver.addOnGlobalLayoutListener(
-            object : ViewTreeObserver.OnGlobalLayoutListener {
-                override fun onGlobalLayout() {
-                    // An embedded activity can be laid out at zero width first.
-                    if (expandedContainer.width == 0 || expandedContainer.height == 0) return
-                    // Ensure we only run this once
-                    viewTreeObserver.removeOnGlobalLayoutListener(this)
+        doOnLayout {
+            // An embedded activity can be laid out at zero width first.
+            if (expandedContainer.width == 0 || expandedContainer.height == 0) return
 
-                    // For desktop UI, the wallpaper entry does not expand and collapse when
-                    // scrolling. It is either initially expanded if there are carousel items or
-                    // collapsed if no items.
-                    if (!shouldShowDesktopUi) {
-                        val containerWidth = expandedContainer.width
-                        val containerHeight = expandedContainer.height
-                        post {
-                            // Make fixed width and height of the container, so it does not shrink
-                            // with parent.
-                            expandedContainer.layoutParams =
-                                LayoutParams(containerWidth, containerHeight).apply {
-                                    gravity = Gravity.CENTER
-                                }
+            // For desktop UI, the wallpaper entry does not expand and collapse when scrolling. It
+            // is either initially expanded if there are carousel items or collapsed if no items.
+            if (!shouldShowDesktopUi) {
+                val containerWidth = expandedContainer.width
+                val containerHeight = expandedContainer.height
+                post {
+                    // Make fixed width and height of the container, so it does not shrink with
+                    // parent.
+                    expandedContainer.layoutParams =
+                        LayoutParams(containerWidth, containerHeight).apply {
+                            gravity = Gravity.CENTER
                         }
-                    }
-
-                    // Capture the fully expanded dimensions (default state)
-                    expandedWidth = width
-                    expandedHeight = height
-
-                    // Calculate collapsed dimensions based on the button size
-                    collapsedWidth =
-                        collapsedButton.width +
-                            resources.getDimensionPixelSize(
-                                R.dimen.customization_option_container_horizontal_padding
-                            ) * 4
-                    collapsedHeight = collapsedButton.height
-                    onDimensionsCaptured?.invoke()
                 }
             }
-        )
+
+            // Capture the fully expanded dimensions (default state)
+            expandedWidth = width
+            expandedHeight = height
+
+            // Calculate collapsed dimensions based on the button size
+            collapsedWidth =
+                collapsedButton.width +
+                    resources.getDimensionPixelSize(
+                        R.dimen.customization_option_container_horizontal_padding
+                    ) * 4
+            collapsedHeight = collapsedButton.height
+            onDimensionsCaptured?.invoke()
+        }
     }
 
     override fun dispatchDraw(canvas: Canvas) {

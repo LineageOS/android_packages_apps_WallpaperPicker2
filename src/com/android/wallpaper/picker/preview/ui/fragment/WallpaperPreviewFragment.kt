@@ -15,6 +15,7 @@
  */
 package com.android.wallpaper.picker.preview.ui.fragment
 
+import android.app.Activity.RESULT_OK
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
@@ -28,13 +29,16 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.View.OnAttachStateChangeListener
 import android.view.ViewGroup
-import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.LocalRippleThemeConfiguration
+import androidx.compose.material3.RippleDefaults.InsetFocusRingRippleThemeConfiguration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,9 +49,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.android.compose.animation.scene.Back
 import com.android.compose.animation.scene.DefaultElementContentPicker
@@ -59,7 +65,9 @@ import com.android.compose.animation.scene.SceneTransitions
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.animation.scene.rememberMutableSceneTransitionLayoutState
 import com.android.compose.animation.scene.transitions
+import com.android.compose.animation.scene.util.ImmutableArraySet.Companion.immutableArraySetOf
 import com.android.compose.theme.PlatformTheme
+import com.android.systemui.shared.Flags.photoShuffleFlag
 import com.android.wallpaper.R
 import com.android.wallpaper.config.BaseFlags
 import com.android.wallpaper.model.Screen
@@ -73,13 +81,21 @@ import com.android.wallpaper.module.logging.UserEventLogger
 import com.android.wallpaper.picker.AppbarFragment
 import com.android.wallpaper.picker.common.preview.ui.binder.PreviewBinder
 import com.android.wallpaper.picker.customization.ui.CustomizationPickerActivity
+import com.android.wallpaper.picker.customization.ui.CustomizationPickerActivity.Companion.SHOW_WALLPAPER_APPLIED_TOAST
+import com.android.wallpaper.picker.data.WallpaperModel.LiveWallpaperModel
+import com.android.wallpaper.picker.di.modules.MainDispatcher
 import com.android.wallpaper.picker.preview.ui.util.AnimationUtil
 import com.android.wallpaper.picker.preview.ui.view.ApplyWallpaperScene
+import com.android.wallpaper.picker.preview.ui.view.DesktopPreviewScene
 import com.android.wallpaper.picker.preview.ui.view.FullWallpaperPreviewScene
+import com.android.wallpaper.picker.preview.ui.view.PreviewConfigScene
+import com.android.wallpaper.picker.preview.ui.view.ScrollToPageOnAccessibilityFocus
 import com.android.wallpaper.picker.preview.ui.view.SmallWallpaperPreviewScene
+import com.android.wallpaper.picker.preview.ui.viewmodel.PreviewActionsViewModel.Companion.getEditActivityIntent
 import com.android.wallpaper.picker.preview.ui.viewmodel.WallpaperPreviewViewModel
 import com.android.wallpaper.picker.preview.ui.viewmodel.WallpaperPreviewViewModel.DisplaySizes
 import com.android.wallpaper.picker.preview.ui.viewmodel.WallpaperPreviewViewModel.PreviewTarget
+import com.android.wallpaper.picker.wallpapers.data.repository.CategoryWallpapersRepository
 import com.android.wallpaper.util.DisplayUtils
 import com.android.wallpaper.util.ExtendedWallpaperEffectsUtils
 import com.android.wallpaper.util.LaunchSourceUtils.LAUNCH_SOURCE_SETTINGS_HOMEPAGE
@@ -87,7 +103,12 @@ import com.android.wallpaper.util.LaunchSourceUtils.WALLPAPER_LAUNCH_SOURCE
 import com.android.wallpaper.util.wallpaperconnection.LiveWallpaperConnectionUtils
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * This fragment hosts the wallpaper preview screen. The screen has two major functions:
@@ -107,6 +128,7 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
         FullHomePreview,
         FullHomeUnfoldedPreview,
         ApplyWallpaper,
+        ConfigurePreview,
     }
 
     object Scenes {
@@ -127,6 +149,8 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
             )
         val ApplyWallpaper =
             SceneKey(debugName = "ApplyWallpaperScene", SceneIdentity.ApplyWallpaper)
+        val ConfigurePreview =
+            SceneKey(debugName = "ConfigurePreviewScene", SceneIdentity.ConfigurePreview)
     }
 
     object Elements {
@@ -134,12 +158,18 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
         val SmallPreviewBottomActionBar = ElementKey(debugName = "SmallPreviewBottomActionBar")
         val FullPreviewTopToolbar = ElementKey(debugName = "FullPreviewTopToolbar")
         val FullPreviewBackground = ElementKey(debugName = "FullPreviewBackground")
+        val FullPreviewTooltip = ElementKey(debugName = "FullPreviewTooltip")
         val ApplyWallpaperTitle = ElementKey(debugName = "ApplyWallpaperTitle")
+        val ApplyWallpaperSubTitle = ElementKey(debugName = "ApplyWallpaperSubTitle")
         val ApplyWallpaperLockScreenCheckbox =
             ElementKey(debugName = "ApplyWallpaperLockScreenCheckbox")
         val ApplyWallpaperHomeScreenCheckbox =
             ElementKey(debugName = "ApplyWallpaperHomeScreenCheckbox")
         val ApplyWallpaperBottomButtons = ElementKey(debugName = "ApplyWallpaperBottomButtons")
+        val PreviewConfigTopToolbar = ElementKey(debugName = "PreviewConfigTopToolbar")
+        val PreviewConfigFloatingSheet = ElementKey(debugName = "PreviewConfigFloatingSheet")
+        // Shared container for the bottom floating sheet / action bar
+        val BottomFloatingSheetContainer = ElementKey(debugName = "BottomFloatingSheetContainer")
     }
 
     object SharedElements {
@@ -149,10 +179,11 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
                 contentPicker =
                     DefaultElementContentPicker(
                         contents =
-                            setOf(
+                            immutableArraySetOf(
                                 Scenes.SmallPreview,
                                 Scenes.FullLockPreview,
                                 Scenes.ApplyWallpaper,
+                                Scenes.ConfigurePreview,
                             )
                     ),
             )
@@ -162,10 +193,11 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
                 contentPicker =
                     DefaultElementContentPicker(
                         contents =
-                            setOf(
+                            immutableArraySetOf(
                                 Scenes.SmallPreview,
                                 Scenes.FullLockUnfoldedPreview,
                                 Scenes.ApplyWallpaper,
+                                Scenes.ConfigurePreview,
                             )
                     ),
             )
@@ -175,10 +207,11 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
                 contentPicker =
                     DefaultElementContentPicker(
                         contents =
-                            setOf(
+                            immutableArraySetOf(
                                 Scenes.SmallPreview,
                                 Scenes.FullHomePreview,
                                 Scenes.ApplyWallpaper,
+                                Scenes.ConfigurePreview,
                             )
                     ),
             )
@@ -188,10 +221,11 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
                 contentPicker =
                     DefaultElementContentPicker(
                         contents =
-                            setOf(
+                            immutableArraySetOf(
                                 Scenes.SmallPreview,
                                 Scenes.FullHomeUnfoldedPreview,
                                 Scenes.ApplyWallpaper,
+                                Scenes.ConfigurePreview,
                             )
                     ),
             )
@@ -200,10 +234,17 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
     @Inject lateinit var displayUtils: DisplayUtils
     @Inject lateinit var liveWallpaperConnectionUtils: LiveWallpaperConnectionUtils
     @Inject lateinit var logger: UserEventLogger
+    @Inject lateinit var categoryWallpapersRepository: CategoryWallpapersRepository
+    @Inject @MainDispatcher lateinit var mainScope: CoroutineScope
 
     private val wallpaperPreviewViewModel by activityViewModels<WallpaperPreviewViewModel>()
 
     private var previewBindings: List<PreviewBinder.PreviewBinding>? = null
+    private val isDesktopUi: Boolean by lazy {
+        val context = requireContext()
+        BaseFlags.get(context).isDesktopStreamlineEnabled() &&
+            BaseFlags.get(context).shouldShowDesktopUi(context)
+    }
 
     private val shareActivityResultLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
@@ -220,6 +261,7 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
     private val fullHomeUnfoldedPreviewOnDispatchTouchEventFlow:
         MutableStateFlow<((event: MotionEvent) -> Unit)?> =
         MutableStateFlow(null)
+    private var launchExtendedEffectWallpaperJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -340,31 +382,99 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
             )
         }
 
-        val extendedWallpaperEffectActivityLauncher: ActivityResultLauncher<Intent> =
-            ExtendedWallpaperEffectsUtils.registerExtendedWallpaperEffectsActivityLauncher(
+        val editorActivityLauncher =
+            ExtendedWallpaperEffectsUtils.registerIntentLauncher(
                 activity = requireActivity(),
                 lifecycleOwner = viewLifecycleOwner,
-                wallpaperPreviewViewModel = wallpaperPreviewViewModel,
                 context = requireContext(),
-                exitActivityOnCancel = wallpaperPreviewViewModel.launchedForWallpaperEffects,
+                wallpaperPreviewViewModel = wallpaperPreviewViewModel,
+                liveWallpaperConnectionUtils = liveWallpaperConnectionUtils,
+                exitActivityOnCancel = wallpaperPreviewViewModel.launchedWithSettings,
             )
+
+        if (
+            wallpaperPreviewViewModel.launchedWithSettings &&
+                !wallpaperPreviewViewModel.settingsActivityLaunched
+        ) {
+            (wallpaperPreviewViewModel.wallpaper.value as? LiveWallpaperModel)
+                ?.liveWallpaperData
+                ?.getEditActivityIntent(isCreateNew = false)
+                ?.let { editIntent ->
+                    wallpaperPreviewViewModel.settingsActivityLaunched = true
+                    navigateToEditScreen(editIntent, editorActivityLauncher)
+                }
+        }
 
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 PlatformTheme {
-                    WallpaperPreviewRootContent(
-                        isFoldable = isFoldable,
-                        lockScreenPreview = lockScreenPreview,
-                        lockScreenUnfoldedPreview = lockScreenUnfoldedPreview,
-                        homeScreenPreview = homeScreenPreview,
-                        homeScreenUnfoldedPreview = homeScreenUnfoldedPreview,
-                        displaySizes = displaySizes,
-                        extendedWallpaperEffectActivityLauncher =
-                            extendedWallpaperEffectActivityLauncher,
-                    )
+                    val isFocusRingsEnabled = remember {
+                        BaseFlags.get(requireContext()).isFocusRingsEnabled()
+                    }
+
+                    val rippleConfiguration =
+                        if (isFocusRingsEnabled) {
+                            InsetFocusRingRippleThemeConfiguration
+                        } else {
+                            LocalRippleThemeConfiguration.current
+                        }
+
+                    CompositionLocalProvider(
+                        LocalRippleThemeConfiguration provides rippleConfiguration
+                    ) {
+                        WallpaperPreviewRootContent(
+                            isFoldable = isFoldable,
+                            lockScreenPreview = lockScreenPreview,
+                            lockScreenUnfoldedPreview = lockScreenUnfoldedPreview,
+                            homeScreenPreview = homeScreenPreview,
+                            homeScreenUnfoldedPreview = homeScreenUnfoldedPreview,
+                            displaySizes = displaySizes,
+                            editorActivityLauncher = editorActivityLauncher,
+                        )
+                    }
                 }
             }
+        }
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        if (findNavController().previousBackStackEntry != null) {
+            // There is a fragment before WallpaperPreviewFragment. It can be
+            // EffectsEditPreviewFragment or CreativeEditPreviewFragment. Back gesture will trigger
+            // a navigation back to the previous fragment.
+            // Fragment transition makes surface views janky especially the destination fragment
+            // also hosts a surface view.
+            // We should shade the current previews before navigating to the destination.
+            requireActivity()
+                .onBackPressedDispatcher
+                .addCallback(
+                    viewLifecycleOwner,
+                    object : OnBackPressedCallback(true) {
+                        override fun handleOnBackPressed() {
+                            Screen.entries.forEach { screen ->
+                                DeviceDisplayType.entries.forEach { deviceDisplayType ->
+                                    wallpaperPreviewViewModel.setPreviewReady2(
+                                        PreviewTarget(screen, deviceDisplayType),
+                                        false,
+                                    )
+                                }
+                            }
+                            lifecycleScope.launch {
+                                // Give a short delay to make sure the previews are properly shaded
+                                // before
+                                // the fragment transition.
+                                delay(100.milliseconds)
+                                // Disable this callback so the system handles the actual back
+                                // navigation
+                                isEnabled = false
+                                requireActivity().onBackPressedDispatcher.onBackPressed()
+                            }
+                        }
+                    },
+                )
         }
     }
 
@@ -379,6 +489,8 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
                 )
             }
         }
+        launchExtendedEffectWallpaperJob?.cancel()
+        launchExtendedEffectWallpaperJob = null
         super.onDestroyView()
     }
 
@@ -390,7 +502,7 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
         homeScreenPreview: SurfaceView,
         homeScreenUnfoldedPreview: SurfaceView?,
         displaySizes: DisplaySizes,
-        extendedWallpaperEffectActivityLauncher: ActivityResultLauncher<Intent>,
+        editorActivityLauncher: ActivityResultLauncher<Intent>,
         modifier: Modifier = Modifier,
     ) {
         var initialSceneIdentity by rememberSaveable { mutableStateOf(SceneIdentity.SmallPreview) }
@@ -411,26 +523,45 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
 
         // Pager state needs to be outside the scope of the SceneTransitionLayout so that after
         // transitioning back to the small preview scene, the selected page index can be retained.
-        val pagerState: PagerState =
+        val smallPreviewPagerState: PagerState =
             rememberPagerState(
                 initialPage = wallpaperPreviewViewModel.getSmallPreviewTabIndex(),
                 pageCount = { wallpaperPreviewViewModel.smallPreviewTabs.size },
             )
-        // This is only needed for the apply wallpaper scene on foldables. We need a separate
-        // PagerState for the ApplyWallpaperScene because when alwaysCompose is true, the scene
-        // is composed even when not active. Having a separate PagerState allows the
-        // ApplyWallpaperScene to manage its pager independently while still syncing with the
-        // main pagerState used in SmallPreviewScene.
-        val applyWallpaperScenePagerState: PagerState? =
+        // Separate page states are needed for the preview config scene and apply wallpaper scenes
+        // on foldables, because when alwaysCompose is true, the scene is composed even when not
+        // active. Having a separate PagerState allows the other scenes to manage their pagers
+        // independently while still syncing with the main pagerState used in SmallPreviewScene.
+        // TODO (b/543895910): combine PreviewConfigScene with SmallPreviewScene & remove pagerState
+        val previewConfigPagerState: PagerState? =
             if (isFoldable) {
                 rememberPagerState(
-                        initialPage = pagerState.currentPage,
-                        pageCount = { pagerState.pageCount },
+                        initialPage = smallPreviewPagerState.currentPage,
+                        pageCount = { smallPreviewPagerState.pageCount },
                     )
-                    .also { LaunchedSyncPagerState(pagerState, it) }
+                    .also { LaunchedSyncPagerState(smallPreviewPagerState, it) }
             } else {
                 null
             }
+        val applyWallpaperScenePagerState: PagerState? =
+            if (isFoldable) {
+                rememberPagerState(
+                        initialPage = smallPreviewPagerState.currentPage,
+                        pageCount = { smallPreviewPagerState.pageCount },
+                    )
+                    .also { LaunchedSyncPagerState(smallPreviewPagerState, it) }
+            } else {
+                null
+            }
+
+        // Observes TalkBack accessibility focus events on Compose virtual nodes and scrolls the
+        // pager to the corresponding page so the focused preview card is fully visible.
+        ScrollToPageOnAccessibilityFocus(
+            sceneState = sceneState,
+            smallPreviewPagerState = smallPreviewPagerState,
+            previewConfigPagerState = previewConfigPagerState,
+            applyWallpaperPagerState = applyWallpaperScenePagerState,
+        )
 
         val fullLockPreviewOnDispatchTouchEvent: ((event: MotionEvent) -> Unit)? by
             fullLockPreviewOnDispatchTouchEventFlow.collectAsStateWithLifecycle(null)
@@ -445,31 +576,86 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
             // The order of the scene here matters. During transitions the first defined scene will
             // be drawn below the second, scene, which will be drawn below the third one, etc.
             scene(Scenes.SmallPreview) {
-                SmallWallpaperPreviewScene(
-                    isFoldable = isFoldable,
-                    viewModel = wallpaperPreviewViewModel,
-                    sceneState = sceneState,
-                    pagerState = pagerState,
-                    lockScreenPreview = lockScreenPreview,
-                    lockScreenUnfoldedPreview = lockScreenUnfoldedPreview,
-                    homeScreenPreview = homeScreenPreview,
-                    homeScreenUnfoldedPreview = homeScreenUnfoldedPreview,
-                    displaySizes = displaySizes,
-                    logger = logger,
-                    onFinishActivity = { activity?.finish() },
-                    onNavigateToEditScreen = { intent ->
-                        findNavController()
-                            .navigate(
-                                resId =
-                                    R.id
-                                        .action_wallpaperPreviewFragment_to_creativeEditPreviewFragment,
-                                args = Bundle().apply { putParcelable(ARG_EDIT_INTENT, intent) },
-                            )
-                    },
-                    onStartShareActivity = { intent -> shareActivityResultLauncher.launch(intent) },
-                    extendedWallpaperEffectActivityLauncher =
-                        extendedWallpaperEffectActivityLauncher,
-                )
+                if (isDesktopUi) {
+                    DesktopPreviewScene(
+                        viewModel = wallpaperPreviewViewModel,
+                        sceneState = sceneState,
+                        pagerState = smallPreviewPagerState,
+                        lockScreenPreview = lockScreenPreview,
+                        homeScreenPreview = homeScreenPreview,
+                        displaySizes = displaySizes,
+                        logger = logger,
+                        onNavigateToEditScreen = { intent ->
+                            navigateToEditScreen(intent, editorActivityLauncher)
+                        },
+                        onStartShareActivity = { intent ->
+                            shareActivityResultLauncher.launch(intent)
+                        },
+                        editorActivityLauncher = editorActivityLauncher,
+                        onWallpaperApplied = ::onWallpaperApplied,
+                    )
+                } else {
+                    SmallWallpaperPreviewScene(
+                        isFoldable = isFoldable,
+                        viewModel = wallpaperPreviewViewModel,
+                        sceneState = sceneState,
+                        pagerState = smallPreviewPagerState,
+                        lockScreenPreview = lockScreenPreview,
+                        lockScreenUnfoldedPreview = lockScreenUnfoldedPreview,
+                        homeScreenPreview = homeScreenPreview,
+                        homeScreenUnfoldedPreview = homeScreenUnfoldedPreview,
+                        displaySizes = displaySizes,
+                        logger = logger,
+                        onFinishActivity = ::onWallpaperApplied,
+                        onNavigateToEditScreen = { intent ->
+                            navigateToEditScreen(intent, editorActivityLauncher)
+                        },
+                        onStartShareActivity = { intent ->
+                            shareActivityResultLauncher.launch(intent)
+                        },
+                        editorActivityLauncher = editorActivityLauncher,
+                    )
+                }
+            }
+            if (photoShuffleFlag()) {
+                scene(
+                    key = Scenes.ConfigurePreview,
+                    userActions = mapOf(Back to Scenes.SmallPreview),
+                    // For foldables, we need to compose the scene first since the scene is
+                    // comparatively heavier to compose. It can introduce jank if it composes on the
+                    // fly when transition starts.
+                    alwaysCompose = isFoldable,
+                ) {
+                    val configViewModel by
+                        wallpaperPreviewViewModel.livePreviewConfigViewModel
+                            .collectAsStateWithLifecycle(initialValue = null)
+                    configViewModel?.let { viewModel ->
+                        val liveModel = viewModel.liveModel
+                        val title = viewModel.label ?: stringResource(R.string.preview)
+                        PreviewConfigScene(
+                            title = title,
+                            isFoldable = isFoldable,
+                            previewViewModel = wallpaperPreviewViewModel,
+                            sceneState = sceneState,
+                            pagerState = previewConfigPagerState ?: smallPreviewPagerState,
+                            lockScreenPreview = lockScreenPreview,
+                            lockScreenUnfoldedPreview = lockScreenUnfoldedPreview,
+                            homeScreenPreview = homeScreenPreview,
+                            homeScreenUnfoldedPreview = homeScreenUnfoldedPreview,
+                            displaySizes = displaySizes,
+                            configViewModel = viewModel,
+                            onCancel = {
+                                wallpaperPreviewViewModel.resetCurrentDescription()
+                                viewModel.reset()
+                            },
+                            onDone = {
+                                wallpaperPreviewViewModel.updatePreviewWithCurrentDescription(
+                                    liveModel
+                                )
+                            },
+                        )
+                    }
+                }
             }
             // Apply wallpaper scene
             scene(
@@ -490,34 +676,7 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
                     homeScreenPreview = homeScreenPreview,
                     homeScreenUnfoldedPreview = homeScreenUnfoldedPreview,
                     displaySizes = displaySizes,
-                    onWallpaperApplied = {
-                        Toast.makeText(
-                                context,
-                                R.string.wallpaper_set_successfully_message,
-                                Toast.LENGTH_SHORT,
-                            )
-                            .show()
-
-                        activity?.let { activityReference ->
-                            activityReference.window?.exitTransition = Slide(Gravity.END)
-                            val launchSource =
-                                activityReference.intent.getStringExtra(WALLPAPER_LAUNCH_SOURCE)
-                                    ?: LAUNCH_SOURCE_SETTINGS_HOMEPAGE
-                            val intent =
-                                Intent(activityReference, CustomizationPickerActivity::class.java)
-                            intent.setFlags(
-                                Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK
-                            )
-
-                            intent.putExtra(WALLPAPER_LAUNCH_SOURCE, launchSource)
-                            activityReference.startActivity(
-                                intent,
-                                ActivityOptions.makeSceneTransitionAnimation(activityReference)
-                                    .toBundle(),
-                            )
-                            activityReference.finish()
-                        }
-                    },
+                    onWallpaperApplied = ::onWallpaperApplied,
                 )
             }
             // Full preview scene
@@ -622,6 +781,31 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
                     smallPreviewToFullPreviewTransitionSpec()
                 }
             }
+            from(Scenes.SmallPreview, to = Scenes.ConfigurePreview) {
+                spec = tween(durationMillis = 350)
+                timestampRange(endMillis = 150) {
+                    fade(Elements.SmallPreviewTopToolbar)
+                    fade(Elements.SmallPreviewBottomActionBar)
+                }
+                timestampRange(startMillis = 200) {
+                    fade(Elements.PreviewConfigTopToolbar)
+                    fade(Elements.PreviewConfigFloatingSheet)
+                }
+            }
+            from(Scenes.ConfigurePreview, to = Scenes.FullLockPreview) {
+                previewConfigToFullPreviewTransitionSpec()
+            }
+            from(Scenes.ConfigurePreview, to = Scenes.FullHomePreview) {
+                previewConfigToFullPreviewTransitionSpec()
+            }
+            if (isFoldable) {
+                from(Scenes.ConfigurePreview, to = Scenes.FullLockUnfoldedPreview) {
+                    previewConfigToFullPreviewTransitionSpec()
+                }
+                from(Scenes.ConfigurePreview, to = Scenes.FullHomeUnfoldedPreview) {
+                    previewConfigToFullPreviewTransitionSpec()
+                }
+            }
         }
     }
 
@@ -635,6 +819,20 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
             fade(Elements.FullPreviewTopToolbar)
             fade(Elements.FullPreviewBackground)
         }
+        timestampRange(startMillis = 350) { fade(Elements.FullPreviewTooltip) }
+    }
+
+    private fun TransitionBuilder.previewConfigToFullPreviewTransitionSpec() {
+        spec = tween(durationMillis = 350)
+        timestampRange(endMillis = 150) {
+            fade(Elements.PreviewConfigTopToolbar)
+            fade(Elements.PreviewConfigFloatingSheet)
+        }
+        timestampRange(startMillis = 200) {
+            fade(Elements.FullPreviewTopToolbar)
+            fade(Elements.FullPreviewBackground)
+        }
+        timestampRange(startMillis = 350) { fade(Elements.FullPreviewTooltip) }
     }
 
     @Composable
@@ -661,6 +859,44 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
         }
     }
 
+    private fun onWallpaperApplied() {
+        // should invalidate live wallpaper cache for any wallpaper that is set
+        wallpaperPreviewViewModel.wallpaper.value?.let {
+            categoryWallpapersRepository.invalidateCache(it.commonWallpaperData.id.collectionId)
+        }
+
+        activity?.let { activityReference ->
+            if (wallpaperPreviewViewModel.isNewTask) {
+                activityReference.window?.exitTransition = Slide(Gravity.END)
+                val launchSource =
+                    activityReference.intent.getStringExtra(WALLPAPER_LAUNCH_SOURCE)
+                        ?: LAUNCH_SOURCE_SETTINGS_HOMEPAGE
+                val intent = Intent(activityReference, CustomizationPickerActivity::class.java)
+                intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
+
+                intent.putExtra(WALLPAPER_LAUNCH_SOURCE, launchSource)
+
+                intent.putExtra(SHOW_WALLPAPER_APPLIED_TOAST, true)
+
+                activityReference.startActivity(
+                    intent,
+                    ActivityOptions.makeSceneTransitionAnimation(activityReference).toBundle(),
+                )
+            } else {
+                activityReference.setResult(RESULT_OK)
+            }
+
+            if (
+                BaseFlags.get(activityReference.applicationContext).enableMagicFlow() &&
+                    wallpaperPreviewViewModel.isNewTask
+            ) {
+                activityReference.finishAndRemoveTask()
+            } else {
+                activityReference.finish()
+            }
+        }
+    }
+
     private fun getInitialScene(
         sceneIdentity: SceneIdentity,
         isInMultiWindowMode: Boolean,
@@ -680,6 +916,29 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
             SceneIdentity.FullLockUnfoldedPreview -> Scenes.FullLockUnfoldedPreview
             SceneIdentity.FullHomePreview -> Scenes.FullHomePreview
             SceneIdentity.FullHomeUnfoldedPreview -> Scenes.FullHomeUnfoldedPreview
+            SceneIdentity.ConfigurePreview -> Scenes.ConfigurePreview
+        }
+    }
+
+    private fun navigateToEditScreen(intent: Intent, launcher: ActivityResultLauncher<Intent>) {
+        val liveModel = (wallpaperPreviewViewModel.wallpaper.value as? LiveWallpaperModel) ?: return
+        val isCreative = liveModel.creativeWallpaperData != null
+        val isExtended =
+            ExtendedWallpaperEffectsUtils.isExtendedEffectWallpaper(
+                requireContext(),
+                liveModel.liveWallpaperData.systemWallpaperInfo.component,
+            )
+        if (isCreative && !isExtended) {
+            // Creative wallpapers should follow the creative wallpaper flow, except for extended
+            // effects - extended shouldn't end up here, this is just a failsafe
+            findNavController()
+                .navigate(
+                    resId = R.id.action_wallpaperPreviewFragment_to_creativeEditPreviewFragment,
+                    args = Bundle().apply { putParcelable(ARG_EDIT_INTENT, intent) },
+                )
+        } else {
+            // For other edit events, just launch the edit intent directly
+            ExtendedWallpaperEffectsUtils.launchIntent(intent, wallpaperPreviewViewModel, launcher)
         }
     }
 
@@ -706,6 +965,11 @@ class WallpaperPreviewFragment : Hilt_WallpaperPreviewFragment() {
         fun SurfaceView.init() {
             compositionOrder = SURFACE_VIEW_ORDER_FRONT
             isVisible = false
+            // Disables click and focus to avoid accessibility. We should implement accessibility
+            // directly on the Compose component, rather than the tranditioncal Android view.
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
 
         // Bring the surface view to the composition order of -1

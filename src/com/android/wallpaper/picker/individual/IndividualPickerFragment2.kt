@@ -688,10 +688,9 @@ class IndividualPickerFragment2 :
     }
 
     override fun onStartRotationDialogDismiss(dialog: DialogInterface) {
-        // TODO(b/159310028): Refactor fragment layer to make it able to restore from config change.
-        // This is to handle config change with StartRotationDialog popup,  the StartRotationDialog
-        // still holds a reference to the destroyed Fragment and is calling
-        // onStartRotationDialogDismissed on that destroyed Fragment.
+        // This empty override is needed to handle a config change while the StartRotationDialog is
+        // showing. The dialog may hold a reference to the destroyed Fragment and call this method.
+        // See b/159310028 for context.
     }
 
     override fun retryStartRotation(@NetworkPreference networkPreference: Int) {
@@ -1084,6 +1083,9 @@ class IndividualPickerFragment2 :
     }
 
     override fun getToolbarTextColor(): Int {
-        return ContextCompat.getColor(requireContext(), R.color.system_on_surface)
+        return ContextCompat.getColor(
+            requireContext(),
+            com.android.systemui.dynamiccolors.R.color.materialColorOnSurface,
+        )
     }
 }

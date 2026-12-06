@@ -17,8 +17,10 @@
 package com.android.customization.picker.clock.ai
 
 import android.content.Context
+import android.content.Intent
 import com.android.customization.picker.clock.model.ClockStyleModel
 import com.android.wallpaper.picker.option.ui.viewmodel.OptionItemViewModel2
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Utility interface for managing and providing view models related to clock style customizations.
@@ -36,5 +38,17 @@ interface ClockStyleViewUtil {
      *   payload if the entry point should be visible; null otherwise (e.g., if the feature is
      *   disabled or flags are off).
      */
-    fun getEntryPointOptionViewModel(context: Context): OptionItemViewModel2<ClockStyleModel>?
+    fun getClockEditorEntryPointOptionViewModel(
+        context: Context,
+        requestNavigation: ((intent: Intent) -> Unit)?,
+    ): OptionItemViewModel2<ClockStyleModel>?
+
+    fun getPresetClockViewModelsFlow(
+        context: Context,
+        requestNavigation: ((intent: Intent) -> Unit)?,
+    ): Flow<List<OptionItemViewModel2<ClockStyleModel>>>
+
+    fun refreshPresetClocks() {}
+
+    fun createClockEditorIntent(clockId: String? = null): Intent
 }

@@ -44,13 +44,6 @@ flag {
 }
 
 flag {
-    name: "fullscreen_preview_flag"
-    namespace: "customization_picker"
-    description: "Enables full screen wallpaper preview"
-    bug: "409100074"
-}
-
-flag {
     name: "fullscreen_preview_flow_fix"
     namespace: "customization_picker"
     description: "Changes the flow of wallpaper preview fullscreen"
@@ -145,4 +138,28 @@ flag {
     namespace: "customization_picker"
     description: "Suggested actions for selected wallpapers"
     bug: "450082207"
+}
+
+flag {
+    name: "enable_focus_rings"
+    namespace: "customization_picker"
+    description: "Enables showing focus rings around UI elements in picker."
+    bug: "505031368"
+}
+
+flag {
+    name: "enable_picker_main_screen_promo_carousel"
+    namespace: "customization_picker"
+    description: "Enables highlighting promotional UI for new features on the picker main screen."
+    bug: "510325163"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "refactor_categories_screen_flag"
+    namespace: "customization_picker"
+    description: "Gates the Compose categories screen migration."
+    bug: "530247373"
 }

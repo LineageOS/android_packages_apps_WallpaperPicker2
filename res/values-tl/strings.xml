@@ -48,6 +48,7 @@
     <string name="no_backup_image_wallpaper_description" msgid="8303268619408738057">"Serbisyo ng live na wallpaper para sa pag-rotate ng mga wallpaper"</string>
     <string name="more_photos" msgid="2183343115041498453">"Higit pang Larawan"</string>
     <string name="choose_a_photo" msgid="7641781242539912127">"Pumili ng larawan"</string>
+    <string name="no_photo_picker_app_toast" msgid="5674691000380138316">"Hindi mabuksan ang app para pumili ng mga larawan"</string>
     <string name="daily_refresh_tile_title" msgid="3270456074558525091">"Pang-araw-araw na wallpaper"</string>
     <string name="daily_refresh_tile_subtitle" msgid="3976682014885446443">"I-tap para i-on"</string>
     <string name="start_rotation_dialog_body_live_wallpaper_needed" msgid="5132580257563846082">"Awtomatikong magbabago araw-araw ang wallpaper. Para tapusin ang pag-set up, i-tap ang &lt;strong&gt;Itakda ang wallpaper&lt;/strong&gt; sa susunod na screen."</string>
@@ -85,7 +86,7 @@
     <string name="on_device_wallpapers_category_title" msgid="805819102071369004">"Mga nasa device na wallpaper"</string>
     <string name="on_device_wallpapers_category_title_desktop" msgid="316919420410065369">"Nasa device"</string>
     <string name="on_device_wallpaper_title" msgid="5262564748034629524">"Wallpaper ng Android"</string>
-    <string name="live_wallpapers_category_title" msgid="1814374812192366349">"Mga live na wallpaper"</string>
+    <string name="live_wallpapers_category_title" msgid="1814374812192366349">"Live na wallpaper"</string>
     <string name="my_photos_category_title" msgid="4294567122144565273">"Aking mga larawan"</string>
     <string name="my_photos_generic_wallpaper_title" msgid="7002867526154631172">"Aking larawan"</string>
     <string name="fallback_wallpaper_title" msgid="6154655421012506001">"Wallpaper"</string>
@@ -93,8 +94,13 @@
     <string name="center_wallpaper_position" msgid="4166894762352288883">"Center"</string>
     <string name="center_crop_wallpaper_position" msgid="1681980019815343348">"I-crop sa gitna"</string>
     <string name="stretch_wallpaper_position" msgid="5002680983147456935">"I-stretch"</string>
-    <string name="preview" msgid="1774602101743861071">"I-preview"</string>
+    <string name="preview" msgid="1774602101743861071">"Preview"</string>
     <string name="tab_info" msgid="818614080690111416">"Impormasyon"</string>
+    <string name="wallpaper_description_pane_title_with_subtitle" msgid="8149496000054817272">"Paglalarawan ng Wallpaper. %1$s. %2$s"</string>
+    <string name="wallpaper_description_pane_title_with_two_subtitles" msgid="1468521799039641044">"Paglalarawan ng Wallpaper. %1$s. %2$s. %3$s"</string>
+    <string name="wallpaper_description_pane_title_without_subtitle" msgid="4406520869020710550">"Paglalarawan ng Wallpaper. %1$s"</string>
+    <string name="close" msgid="6078060765140260619">"Isara"</string>
+    <string name="selected_state_description" msgid="4586275793199548773">"Napili"</string>
     <string name="tab_customize" msgid="2533745409174959960">"I-customize"</string>
     <string name="tab_effects" msgid="3213606157589233901">"Mga Effect"</string>
     <string name="tab_share" msgid="6676269624804601227">"I-share"</string>
@@ -143,7 +149,7 @@
     <string name="settings_snackbar_description" msgid="890168814524778486">"Paki-enable ang mga file at media sa mga setting."</string>
     <string name="settings_snackbar_enable" msgid="5992112808061426068">"I-enable"</string>
     <string name="open_my_photos" msgid="4107196465713868381">"Buksan ang Mga Larawan Ko"</string>
-    <string name="lock_screen_tab" msgid="6672930765010407652">"I-lock ang screen"</string>
+    <string name="lock_screen_tab" msgid="6672930765010407652">"Lock screen"</string>
     <string name="home_screen_tab" msgid="1080445697837877526">"Home screen"</string>
     <string name="reset" msgid="4945445169532850631">"I-reset"</string>
     <string name="reset_confirmation_dialog_title" msgid="3391905685838213712">"I-reset ang mga pagbabago?"</string>
@@ -151,9 +157,11 @@
     <string name="more_wallpapers" msgid="8116268433411881705">"Higit pang wallpaper"</string>
     <string name="view_all_wallpapers" msgid="4480657694212439906">"Tingnan lahat"</string>
     <string name="wallpapers" msgid="7133442512006469886">"Mga wallpaper"</string>
+    <string name="featured" msgid="4849103753187453107">"Itinatampok"</string>
     <string name="recents_wallpaper_label" msgid="8653165542635660222">"%1$s, %2$d"</string>
     <string name="default_wallpaper_title" msgid="2541071182656978180">"Wallpaper"</string>
     <string name="small_preview_tooltip" msgid="1920430079013352071">"I-tap para i-edit ang iyong larawan"</string>
+    <string name="desktop_preview_tooltip" msgid="4357421684112142371">"Piliin para i-edit"</string>
     <string name="full_preview_tooltip" msgid="4648994028015322759">"I-adjust ang posisyon, scale, at anggulo ng iyong mga larawan"</string>
     <string name="discard_changes_dialog_message" msgid="8462485277292103457">"I-discard ang pagbabago?"</string>
     <string name="discard_changes_dialog_button_keep_editing" msgid="9118931326834547216">"Mag-edit pa"</string>

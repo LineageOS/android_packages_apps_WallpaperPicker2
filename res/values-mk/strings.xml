@@ -48,6 +48,7 @@
     <string name="no_backup_image_wallpaper_description" msgid="8303268619408738057">"Услуга со анимирани тапети за ротирачки тапети"</string>
     <string name="more_photos" msgid="2183343115041498453">"Повеќе фотографии"</string>
     <string name="choose_a_photo" msgid="7641781242539912127">"Изберете фотографија"</string>
+    <string name="no_photo_picker_app_toast" msgid="5674691000380138316">"Не може да се отвори апликацијата за да се изберат фотографии"</string>
     <string name="daily_refresh_tile_title" msgid="3270456074558525091">"Дневен тапет"</string>
     <string name="daily_refresh_tile_subtitle" msgid="3976682014885446443">"Допрете за да вклучите"</string>
     <string name="start_rotation_dialog_body_live_wallpaper_needed" msgid="5132580257563846082">"Тапетот ќе се менува автоматски секој ден. За да завршите со поставувањето, допрете &lt;strong&gt;Постави тапет&lt;/strong&gt; на следниот екран."</string>
@@ -95,6 +96,11 @@
     <string name="stretch_wallpaper_position" msgid="5002680983147456935">"Растегни"</string>
     <string name="preview" msgid="1774602101743861071">"Преглед"</string>
     <string name="tab_info" msgid="818614080690111416">"Информации"</string>
+    <string name="wallpaper_description_pane_title_with_subtitle" msgid="8149496000054817272">"Опис на тапетот. %1$s. %2$s"</string>
+    <string name="wallpaper_description_pane_title_with_two_subtitles" msgid="1468521799039641044">"Опис на тапетот. %1$s. %2$s. %3$s"</string>
+    <string name="wallpaper_description_pane_title_without_subtitle" msgid="4406520869020710550">"Опис на тапетот. %1$s"</string>
+    <string name="close" msgid="6078060765140260619">"Затвори"</string>
+    <string name="selected_state_description" msgid="4586275793199548773">"Избрано"</string>
     <string name="tab_customize" msgid="2533745409174959960">"Приспособување"</string>
     <string name="tab_effects" msgid="3213606157589233901">"Ефекти"</string>
     <string name="tab_share" msgid="6676269624804601227">"Сподели"</string>
@@ -151,9 +157,11 @@
     <string name="more_wallpapers" msgid="8116268433411881705">"Повеќе тапети"</string>
     <string name="view_all_wallpapers" msgid="4480657694212439906">"Прикажи ги сите"</string>
     <string name="wallpapers" msgid="7133442512006469886">"Тапети"</string>
+    <string name="featured" msgid="4849103753187453107">"Истакнато"</string>
     <string name="recents_wallpaper_label" msgid="8653165542635660222">"%1$s, %2$d"</string>
     <string name="default_wallpaper_title" msgid="2541071182656978180">"Тапет"</string>
     <string name="small_preview_tooltip" msgid="1920430079013352071">"Допрете за да ја измените фотографијата"</string>
+    <string name="desktop_preview_tooltip" msgid="4357421684112142371">"Изберете за изменување"</string>
     <string name="full_preview_tooltip" msgid="4648994028015322759">"Приспособете ја позицијата, размерот и аголот на вашите фотографии"</string>
     <string name="discard_changes_dialog_message" msgid="8462485277292103457">"Да се отфрлат промените?"</string>
     <string name="discard_changes_dialog_button_keep_editing" msgid="9118931326834547216">"Продолжи со изменување"</string>

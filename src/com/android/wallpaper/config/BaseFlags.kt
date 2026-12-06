@@ -17,8 +17,8 @@ package com.android.wallpaper.config
 
 import android.content.Context
 import android.server.Flags.enableThemeService
+import com.android.systemui.shared.Flags.enableAiClocksSuggestion
 import com.android.systemui.shared.Flags.extendedWallpaperEffects
-import com.android.systemui.shared.Flags.extendibleThemeManager
 import com.android.systemui.shared.Flags.workspaceItemsLabelHidden
 import com.android.systemui.shared.customization.data.content.CustomizationProviderClient
 import com.android.systemui.shared.customization.data.content.CustomizationProviderClientImpl
@@ -30,13 +30,15 @@ import com.android.wallpaper.Flags.composeRefactorFlag
 import com.android.wallpaper.Flags.creativeWallpaperFieldCollectionWallpaper
 import com.android.wallpaper.Flags.enableAiClocks
 import com.android.wallpaper.Flags.enableAndroidPhotopicker
+import com.android.wallpaper.Flags.enableFocusRings
 import com.android.wallpaper.Flags.enablePackThemeEntry
+import com.android.wallpaper.Flags.enablePickerMainScreenPromoCarousel
 import com.android.wallpaper.Flags.enableRecentWallpaperDeletion
 import com.android.wallpaper.Flags.enableRecentsDeletionViaProvider
-import com.android.wallpaper.Flags.fullscreenPreviewFlag
 import com.android.wallpaper.Flags.fullscreenPreviewFlowFix
 import com.android.wallpaper.Flags.newCreativeWallpaperCategory
 import com.android.wallpaper.Flags.proactiveSuggestions
+import com.android.wallpaper.Flags.refactorCategoriesScreenFlag
 import com.android.wallpaper.Flags.refactorIndividualPickerFlag
 import com.android.wallpaper.Flags.refactorWallpaperInfoFlag
 import com.android.wallpaper.Flags.refactorWallpaperPreviewScreenFlag
@@ -54,7 +56,7 @@ abstract class BaseFlags {
     private var customizationProviderClient: CustomizationProviderClient? = null
     private var cachedFlags: List<CustomizationProviderClient.Flag>? = null
 
-    open fun isAiClocksEnabled() = enableAiClocks()
+    open fun isAiClocksEnabled(context: Context): Boolean = enableAiClocks()
 
     // local flag to gate the entry points for magic portrait
     open fun isMagicPortraitEntryPointsEnabled() = true
@@ -85,8 +87,6 @@ abstract class BaseFlags {
 
     open fun isExtendedWallpaperEnabled() = extendedWallpaperEffects()
 
-    open fun isExtendibleThemeManager() = extendibleThemeManager()
-
     open fun isComposeRefactorEnabled() = composeRefactorFlag()
 
     open fun isColorPickerUpdateEnabled() = colorPickerUpdateFlag()
@@ -100,7 +100,11 @@ abstract class BaseFlags {
 
     open fun isRefactorWallpaperInfoFlag() = refactorWallpaperInfoFlag()
 
+    open fun isRefactorCategoriesScreenEnabled() = refactorCategoriesScreenFlag()
+
     open fun isEnableAndroidPhotoPicker() = enableAndroidPhotopicker()
+
+    open fun isFocusRingsEnabled() = enableFocusRings()
 
     // This is just a local flag in order to ensure right behaviour in case
     // something goes wrong with PhotoPicker integration.
@@ -161,7 +165,7 @@ abstract class BaseFlags {
     }
 
     open fun isFullscreenPreviewEnabled(context: Context): Boolean {
-        return fullscreenPreviewFlag() && DesktopState.fromContext(context).canEnterDesktopMode
+        return DesktopState.fromContext(context).canEnterDesktopMode
     }
 
     open fun isFullscreenPreviewFlowFixEnabled(context: Context): Boolean {
@@ -178,11 +182,21 @@ abstract class BaseFlags {
             context.resources.getBoolean(R.bool.isAdaptiveWallpaperSupported)
     }
 
-    open fun isDesktopSpecificWallpaperCollectionsEnabled() = false
+    open fun isDesktopStreamlineEnabled() = false
 
     open fun isHideAppLabelEnabled(): Boolean = workspaceItemsLabelHidden()
 
     open fun isProactiveSuggestionsEnabled(): Boolean = proactiveSuggestions()
+
+    open fun isPromoUi(): Boolean = enablePickerMainScreenPromoCarousel()
+
+    open fun enableMagicFlow(): Boolean {
+        return false
+    }
+
+    open fun isAiClocksSuggestion(): Boolean {
+        return enableAiClocksSuggestion()
+    }
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)

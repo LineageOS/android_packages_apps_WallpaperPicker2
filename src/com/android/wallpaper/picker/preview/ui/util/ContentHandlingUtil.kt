@@ -92,17 +92,18 @@ object ContentHandlingUtil {
             val effectNames =
                 wallpaperDescription.content.getString(KEY_EFFECT_NAME, null)
                     ?: sourceLiveData.effectNames
+            val newInfo: WallpaperInfo? =
+                wallpaperDescription.component?.let { component ->
+                    if (component != sourceLiveData.systemWallpaperInfo.component)
+                        queryLiveWallpaperInfo(context, component)
+                    else null
+                }
+            val systemInfo = newInfo ?: sourceLiveData.systemWallpaperInfo
             val updatedLiveData =
-                LiveWallpaperData(
-                    sourceLiveData.groupName,
-                    sourceLiveData.systemWallpaperInfo,
-                    sourceLiveData.isTitleVisible,
-                    sourceLiveData.isApplied,
-                    sourceLiveData.isEffectWallpaper,
-                    effectNames,
-                    sourceLiveData.contextDescription,
-                    description,
-                    sourceLiveData.supportsMultipleEngines,
+                sourceLiveData.copy(
+                    systemWallpaperInfo = systemInfo,
+                    effectNames = effectNames,
+                    description = description,
                 )
             val updatedWallpaper =
                 LiveWallpaperModel(

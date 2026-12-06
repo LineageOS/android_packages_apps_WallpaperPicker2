@@ -33,7 +33,7 @@
     <string name="choose_a_wallpaper_section_title" msgid="1009823506890453891">"Escolle un fondo de pantalla"</string>
     <string name="choose_a_curated_photo_section_title" msgid="7360675459203465887">"Fotos suxeridas"</string>
     <string name="creative_wallpaper_title" msgid="3581650238648981372">"Crear fondo de pantalla"</string>
-    <string name="wallpaper_studio_title" msgid="4521517442580329214">"Wallpaper Studio"</string>
+    <string name="wallpaper_studio_title" msgid="4521517442580329214">"Estudio de fondos de pantalla"</string>
     <string name="home_screen_message" msgid="106444102822522813">"Pantalla de inicio"</string>
     <string name="lock_screen_message" msgid="1534506081955058013">"Pantalla de bloqueo"</string>
     <string name="home_and_lock_short_label" msgid="2937922943541927983">"Pantallas de inicio e bloqueo"</string>
@@ -48,6 +48,7 @@
     <string name="no_backup_image_wallpaper_description" msgid="8303268619408738057">"Servizo de fondo de pantalla animado para fondos de pantalla que rotan"</string>
     <string name="more_photos" msgid="2183343115041498453">"Máis fotos"</string>
     <string name="choose_a_photo" msgid="7641781242539912127">"Escoller unha foto"</string>
+    <string name="no_photo_picker_app_toast" msgid="5674691000380138316">"Non se puido abrir a aplicación para escoller as fotos"</string>
     <string name="daily_refresh_tile_title" msgid="3270456074558525091">"Fondo de pantalla diario"</string>
     <string name="daily_refresh_tile_subtitle" msgid="3976682014885446443">"Toca para activar a función"</string>
     <string name="start_rotation_dialog_body_live_wallpaper_needed" msgid="5132580257563846082">"O fondo de pantalla cambiará automaticamente a diario. Para finalizar a configuración, toca &lt;strong&gt;Establecer fondo de pantalla&lt;/strong&gt; na seguinte pantalla."</string>
@@ -95,6 +96,11 @@
     <string name="stretch_wallpaper_position" msgid="5002680983147456935">"Estirar"</string>
     <string name="preview" msgid="1774602101743861071">"Vista previa"</string>
     <string name="tab_info" msgid="818614080690111416">"Información"</string>
+    <string name="wallpaper_description_pane_title_with_subtitle" msgid="8149496000054817272">"Descrición do fondo de pantalla. %1$s. %2$s"</string>
+    <string name="wallpaper_description_pane_title_with_two_subtitles" msgid="1468521799039641044">"Descrición do fondo de pantalla. %1$s. %2$s. %3$s"</string>
+    <string name="wallpaper_description_pane_title_without_subtitle" msgid="4406520869020710550">"Descrición do fondo de pantalla. %1$s"</string>
+    <string name="close" msgid="6078060765140260619">"Pechar"</string>
+    <string name="selected_state_description" msgid="4586275793199548773">"Seleccionada"</string>
     <string name="tab_customize" msgid="2533745409174959960">"Personalizar"</string>
     <string name="tab_effects" msgid="3213606157589233901">"Efectos"</string>
     <string name="tab_share" msgid="6676269624804601227">"Compartir"</string>
@@ -151,9 +157,11 @@
     <string name="more_wallpapers" msgid="8116268433411881705">"Máis fondos de pantalla"</string>
     <string name="view_all_wallpapers" msgid="4480657694212439906">"Ver todo"</string>
     <string name="wallpapers" msgid="7133442512006469886">"Fondos de pantalla"</string>
+    <string name="featured" msgid="4849103753187453107">"Funcións destacadas"</string>
     <string name="recents_wallpaper_label" msgid="8653165542635660222">"%1$s, %2$d"</string>
     <string name="default_wallpaper_title" msgid="2541071182656978180">"Fondo de pantalla"</string>
     <string name="small_preview_tooltip" msgid="1920430079013352071">"Tocar a foto para editala"</string>
+    <string name="desktop_preview_tooltip" msgid="4357421684112142371">"Seleccionar para editar"</string>
     <string name="full_preview_tooltip" msgid="4648994028015322759">"Axustar a posición, a escala e o ángulo das fotos"</string>
     <string name="discard_changes_dialog_message" msgid="8462485277292103457">"Queres descartar os cambios?"</string>
     <string name="discard_changes_dialog_button_keep_editing" msgid="9118931326834547216">"Seguir editando"</string>

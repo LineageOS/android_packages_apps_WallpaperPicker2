@@ -48,6 +48,7 @@
     <string name="no_backup_image_wallpaper_description" msgid="8303268619408738057">"Servei de fons de pantalla animats per a fons de pantalla rotatius"</string>
     <string name="more_photos" msgid="2183343115041498453">"Més fotos"</string>
     <string name="choose_a_photo" msgid="7641781242539912127">"Tria una foto"</string>
+    <string name="no_photo_picker_app_toast" msgid="5674691000380138316">"No es pot obrir l\'aplicació per triar fotos"</string>
     <string name="daily_refresh_tile_title" msgid="3270456074558525091">"Fons de pantalla diari"</string>
     <string name="daily_refresh_tile_subtitle" msgid="3976682014885446443">"Toca per activar"</string>
     <string name="start_rotation_dialog_body_live_wallpaper_needed" msgid="5132580257563846082">"El fons de pantalla canviarà automàticament cada dia. Per completar la configuració, toca &lt;strong&gt;Estableix el fons de pantalla&lt;/strong&gt; a la pantalla següent."</string>
@@ -85,7 +86,7 @@
     <string name="on_device_wallpapers_category_title" msgid="805819102071369004">"Fons de pantalla del dispositiu"</string>
     <string name="on_device_wallpapers_category_title_desktop" msgid="316919420410065369">"Al dispositiu"</string>
     <string name="on_device_wallpaper_title" msgid="5262564748034629524">"Fons de pantalla d\'Android"</string>
-    <string name="live_wallpapers_category_title" msgid="1814374812192366349">"Fons de pantalla animats"</string>
+    <string name="live_wallpapers_category_title" msgid="1814374812192366349">"Animacions"</string>
     <string name="my_photos_category_title" msgid="4294567122144565273">"Les meves fotos"</string>
     <string name="my_photos_generic_wallpaper_title" msgid="7002867526154631172">"La meva foto"</string>
     <string name="fallback_wallpaper_title" msgid="6154655421012506001">"Fons de pantalla"</string>
@@ -95,6 +96,11 @@
     <string name="stretch_wallpaper_position" msgid="5002680983147456935">"Amplia"</string>
     <string name="preview" msgid="1774602101743861071">"Previsualitza"</string>
     <string name="tab_info" msgid="818614080690111416">"Informació"</string>
+    <string name="wallpaper_description_pane_title_with_subtitle" msgid="8149496000054817272">"Descripció del fons de pantalla. %1$s. %2$s"</string>
+    <string name="wallpaper_description_pane_title_with_two_subtitles" msgid="1468521799039641044">"Descripció del fons de pantalla. %1$s. %2$s. %3$s"</string>
+    <string name="wallpaper_description_pane_title_without_subtitle" msgid="4406520869020710550">"Descripció del fons de pantalla. %1$s"</string>
+    <string name="close" msgid="6078060765140260619">"Tanca"</string>
+    <string name="selected_state_description" msgid="4586275793199548773">"Seleccionat"</string>
     <string name="tab_customize" msgid="2533745409174959960">"Personalitza"</string>
     <string name="tab_effects" msgid="3213606157589233901">"Efectes"</string>
     <string name="tab_share" msgid="6676269624804601227">"Comparteix"</string>
@@ -151,9 +157,11 @@
     <string name="more_wallpapers" msgid="8116268433411881705">"Més fons de pantalla"</string>
     <string name="view_all_wallpapers" msgid="4480657694212439906">"Mostra-ho tot"</string>
     <string name="wallpapers" msgid="7133442512006469886">"Fons de pantalla"</string>
+    <string name="featured" msgid="4849103753187453107">"Destacats"</string>
     <string name="recents_wallpaper_label" msgid="8653165542635660222">"%1$s, %2$d"</string>
     <string name="default_wallpaper_title" msgid="2541071182656978180">"Fons de pantalla"</string>
     <string name="small_preview_tooltip" msgid="1920430079013352071">"Toca per editar la foto"</string>
+    <string name="desktop_preview_tooltip" msgid="4357421684112142371">"Selecciona per editar"</string>
     <string name="full_preview_tooltip" msgid="4648994028015322759">"Ajusta la posició, l\'escala i l\'angle de les fotos"</string>
     <string name="discard_changes_dialog_message" msgid="8462485277292103457">"Vols descartar els canvis?"</string>
     <string name="discard_changes_dialog_button_keep_editing" msgid="9118931326834547216">"Continua editant"</string>

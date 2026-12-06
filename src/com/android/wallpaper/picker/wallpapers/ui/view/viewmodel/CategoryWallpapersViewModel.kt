@@ -16,36 +16,35 @@
 
 package com.android.wallpaper.picker.wallpapers.ui.view.viewmodel
 
-import android.app.WallpaperInfo
-import android.app.WallpaperManager
-import android.app.WallpaperManager.FLAG_LOCK
-import android.app.WallpaperManager.FLAG_SYSTEM
 import android.content.Context
-import android.text.TextUtils
-import android.util.ArraySet
 import android.util.Log
+import android.widget.Toast
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.android.wallpaper.R
 import com.android.wallpaper.config.BaseFlags
+import com.android.wallpaper.config.DirectSetWallpaperUtils
 import com.android.wallpaper.model.WallpaperRotationInitializer.NETWORK_PREFERENCE_CELLULAR_OK
 import com.android.wallpaper.model.WallpaperRotationInitializer.NETWORK_PREFERENCE_WIFI_ONLY
-import com.android.wallpaper.module.MultiPanesChecker
-import com.android.wallpaper.module.WallpaperPreferences
 import com.android.wallpaper.picker.common.preview.data.repository.PersistentWallpaperModelRepository
+import com.android.wallpaper.picker.customization.shared.model.WallpaperDestination
 import com.android.wallpaper.picker.data.WallpaperModel
-import com.android.wallpaper.picker.preview.ui.WallpaperPreviewActivity
+import com.android.wallpaper.picker.network.domain.NetworkStatusInteractor
 import com.android.wallpaper.picker.wallpapers.domain.interactor.CategoryWallpapersInteractor
 import com.android.wallpaper.util.LaunchSourceUtils.WALLPAPER_LAUNCH_SOURCE
+import com.android.wallpaper.util.WallpaperAppliedStatusChecker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -58,14 +57,25 @@ class CategoryWallpapersViewModel
 constructor(
     private val categoryWallpapersInteractor: CategoryWallpapersInteractor,
     private val persistentWallpaperModelRepository: PersistentWallpaperModelRepository,
-    private val wallpaperManager: WallpaperManager,
-    private val wallpaperPreferences: WallpaperPreferences,
-    private val multiPanesChecker: MultiPanesChecker,
+    private val wallpaperAppliedStatusChecker: WallpaperAppliedStatusChecker,
+    private val baseFlags: BaseFlags,
+    private val directSetWallpaperUtils: DirectSetWallpaperUtils,
+    private val networkStatusInteractor: NetworkStatusInteractor,
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
-    private val launchSource: String? = savedStateHandle[WALLPAPER_LAUNCH_SOURCE]
+    val launchSource: String? = savedStateHandle[WALLPAPER_LAUNCH_SOURCE]
+
+    val isConnectionObtained: Flow<Boolean> =
+        if (baseFlags.shouldShowDesktopUi(context)) {
+            networkStatusInteractor.isConnectionObtained
+        } else {
+            emptyFlow()
+        }
+
+    private val _navigateToPreview = Channel<WallpaperModel>(Channel.BUFFERED)
+    val navigateToPreview: Flow<WallpaperModel> = _navigateToPreview.receiveAsFlow()
 
     private val _showRotationDialog = MutableStateFlow(false)
     /**
@@ -105,9 +115,15 @@ constructor(
             categoryWallpapersInteractor.selectedCategoryWallpapers,
             categoryWallpapersInteractor.categoryTitle,
             categoryWallpapersInteractor.isRotationEnabled,
-        ) { wallpapers, title, isRotationEnabled ->
+            categoryWallpapersInteractor.selectedWallpaperId(WallpaperDestination.HOME),
+            categoryWallpapersInteractor.selectedWallpaperId(WallpaperDestination.LOCK),
+        ) { wallpapers, title, isRotationEnabled, homeWallpaperId, lockWallpaperId ->
             if (DEBUG) {
-                Log.d(TAG, "WallpaperModels: ${wallpapers.size}")
+                Log.d(
+                    TAG,
+                    "WallpaperModels combined: size=${wallpapers.size}, title=$title, " +
+                        "home=$homeWallpaperId, lock=$lockWallpaperId",
+                )
             }
 
             val groupedWallpapers =
@@ -148,21 +164,17 @@ constructor(
                     val items =
                         groupedWallpapers[firstEntry]?.map {
                             CategoryWallpapersItemViewModel.ThumbnailsViewModelCategory(
-                                thumbnailAsset = it.commonWallpaperData.thumbAsset,
-                                title = it.commonWallpaperData.title,
-                                contentDescription = it.commonWallpaperData.title,
-                                getLaunchActivityIntent = {
-                                    persistentWallpaperModelRepository.setWallpaperModel(it)
-                                    val previewIntent =
-                                        WallpaperPreviewActivity.intentBuilder(context, true)
-                                            .refreshCategory(true)
-                                            .newTask(multiPanesChecker.isMultiPanesEnabled(context))
-                                            .navigateToExtendedEffects(false)
-                                            .wallpaperLaunchSource(launchSource)
-                                            .build()
-                                    return@ThumbnailsViewModelCategory previewIntent
-                                },
-                            )
+                                    thumbnailAsset = it.commonWallpaperData.thumbAsset,
+                                    title = it.commonWallpaperData.title,
+                                    contentDescription = it.commonWallpaperData.title,
+                                    onClick = { selectWallpaper(it) },
+                                )
+                                .also { vm ->
+                                    Log.d(
+                                        TAG,
+                                        "Template Wallpaper ID: ${it.commonWallpaperData.id.uniqueId}, isApplied (vm)=${vm.isApplied}, checker=${wallpaperAppliedStatusChecker.isApplied(it)}",
+                                    )
+                                }
                         }
                     items?.let {
                         add(CategoryWallpapersItemViewModel.TemplateThumbnailsViewModelCategory(it))
@@ -180,45 +192,28 @@ constructor(
                             )
                         )
                     }
-                    val currentHomeWallpaper: android.app.WallpaperInfo? =
-                        wallpaperManager.getWallpaperInfo(FLAG_SYSTEM)
-                    val currentLockWallpaper: android.app.WallpaperInfo? =
-                        wallpaperManager.getWallpaperInfo(FLAG_LOCK)
-                    val appliedWallpaperIds = getAppliedWallpaperIds()
-
-                    val items =
-                        wallpapers.map {
-                            CategoryWallpapersItemViewModel.ThumbnailsViewModelCategory(
-                                thumbnailAsset = it.commonWallpaperData.thumbAsset,
-                                title = it.commonWallpaperData.title,
-                                contentDescription = getContentDescriptionFromWallpaperModel(it),
-                                isApplied =
-                                    if (it is WallpaperModel.LiveWallpaperModel) {
-                                        it.isApplied(currentHomeWallpaper, currentLockWallpaper)
-                                    } else {
-                                        appliedWallpaperIds.contains(
-                                            it.commonWallpaperData.id.uniqueId
-                                        )
-                                    },
-                                isDownloadable =
-                                    (it as? WallpaperModel.StaticWallpaperModel)
-                                        ?.downloadableWallpaperData != null,
-                                getLaunchActivityIntent = {
-                                    persistentWallpaperModelRepository.setWallpaperModel(it)
-                                    val previewIntent =
-                                        WallpaperPreviewActivity.intentBuilder(context, true)
-                                            .refreshCategory(true)
-                                            .newTask(multiPanesChecker.isMultiPanesEnabled(context))
-                                            .navigateToExtendedEffects(false)
-                                            .wallpaperLaunchSource(launchSource)
-                                            .build()
-                                    return@ThumbnailsViewModelCategory previewIntent
-                                },
-                            )
-                        }
+                    val items = wallpapers.map {
+                        val isApplied = wallpaperAppliedStatusChecker.isApplied(it)
+                        Log.d(
+                            TAG,
+                            "Plain Wallpaper ID: ${it.commonWallpaperData.id.uniqueId}, checker=$isApplied",
+                        )
+                        CategoryWallpapersItemViewModel.ThumbnailsViewModelCategory(
+                            thumbnailAsset = it.commonWallpaperData.thumbAsset,
+                            title = it.commonWallpaperData.title,
+                            contentDescription = getContentDescriptionFromWallpaperModel(it),
+                            isApplied = isApplied,
+                            isDownloadable =
+                                (it as? WallpaperModel.StaticWallpaperModel)
+                                    ?.downloadableWallpaperData != null,
+                            onClick = { selectWallpaper(it) },
+                        )
+                    }
                     val isResizeable: Boolean =
                         ((wallpapers.getOrNull(0) as? WallpaperModel.LiveWallpaperModel)
-                            ?.creativeWallpaperData == null) && groupedWallpapers.size == 1
+                            ?.creativeWallpaperData == null) &&
+                            groupedWallpapers.size == 1 &&
+                            !baseFlags.shouldShowDesktopUi(context)
 
                     val areTilesLarge: Boolean =
                         (isResizeable && items.size <= MIN_THUMBNAILS_RESIZE_GRID)
@@ -236,12 +231,12 @@ constructor(
                 Log.d(TAG, "here is the list of wallpaperItems yo: ${wallpaperItems}")
             }
 
-            val isNewUIEnabled =
-                BaseFlags.get(context).isCollabsableSectionInAiEnabled() &&
-                    !templates.isNullOrEmpty()
+            val isCollapsableSectionUi =
+                (baseFlags.shouldShowDesktopUi(context) ||
+                    baseFlags.isCollabsableSectionInAiEnabled()) && !templates.isNullOrEmpty()
 
             val wallpaperItem =
-                if (isNewUIEnabled) {
+                if (isCollapsableSectionUi) {
                     wallpaperItems + templates
                 } else {
                     templates + wallpaperItems
@@ -249,14 +244,13 @@ constructor(
 
             return@combine CategoryWallpapersContentViewModel(
                 rotationEnabled = isRotationEnabled,
-                isNewUIEnabled = isNewUIEnabled,
-                onRotationStart = { startRotation() },
+                isCollapsableSectionUi = isCollapsableSectionUi,
+                startRotation = { this@CategoryWallpapersViewModel.startRotation() },
                 onShowRotationDialog = { onRotationStartClick() },
                 onCancelRotationDialog = { onCancelRotationDialog() },
                 onNetworkPreferences = { isWifiOnly -> updateNetworkPreferences(isWifiOnly) },
                 title = title,
                 wallpaperItems = wallpaperItem,
-                dismissScreen = { _dismissScreenEvent.emit(Unit) },
             )
         }
 
@@ -286,6 +280,9 @@ constructor(
     val categoryWallpapersIsLoading: Flow<Boolean> =
         categoryWallpapersInteractor.isWallpapersFetching
 
+    private val _isWallpaperApplying = MutableStateFlow(false)
+    val isWallpaperApplying: StateFlow<Boolean> = _isWallpaperApplying.asStateFlow()
+
     override fun onCleared() {
         super.onCleared()
         categoryWallpapersInteractor.clearSelectedCategory()
@@ -309,19 +306,16 @@ constructor(
             ?: ""
     }
 
-    private fun startRotation() {
-        viewModelScope.launch {
-            _isRotationLoading.value = true
-            try {
-                categoryWallpapersInteractor.startRotation(_networkPreference.value)
-                _dismissScreenEvent.emit(Unit)
-            } catch (e: Throwable) {
-                Log.e(TAG, "Failure starting wallpaper rotation")
-            } finally {
-                _isRotationLoading.value = false
-                _showRotationDialog.value = false
-                _networkPreference.value = NETWORK_PREFERENCE_WIFI_ONLY
-            }
+    private suspend fun startRotation() {
+        _isRotationLoading.value = true
+        try {
+            categoryWallpapersInteractor.startRotation(_networkPreference.value)
+        } catch (e: Throwable) {
+            Log.e(TAG, "Failure starting wallpaper rotation")
+        } finally {
+            _isRotationLoading.value = false
+            _showRotationDialog.value = false
+            _networkPreference.value = NETWORK_PREFERENCE_WIFI_ONLY
         }
     }
 
@@ -334,53 +328,46 @@ constructor(
         _networkPreference.value = NETWORK_PREFERENCE_WIFI_ONLY
     }
 
-    private val _dismissScreenEvent = MutableSharedFlow<Unit>() // one-time signal
-    val dismissScreenEvent: SharedFlow<Unit> = _dismissScreenEvent
-
     private fun updateNetworkPreferences(isWifi: Boolean) {
         _networkPreference.value =
             if (isWifi) NETWORK_PREFERENCE_WIFI_ONLY else NETWORK_PREFERENCE_CELLULAR_OK
     }
 
-    // TODO(b/444284275): remove references to remote ids
-    private fun getAppliedWallpaperIds(): Set<String> {
-        val wallpaperInfo = wallpaperManager?.wallpaperInfo
-        val appliedWallpaperIds: MutableSet<String> = ArraySet()
-        val homeWallpaperId =
-            if (wallpaperInfo != null) {
-                wallpaperInfo.serviceName
+    /** Handles wallpaper tile selection for the desktop streamlined experience. */
+    private fun selectWallpaper(wallpaperModel: WallpaperModel) {
+        viewModelScope.launch {
+            persistentWallpaperModelRepository.setWallpaperModel(wallpaperModel)
+            if (
+                directSetWallpaperUtils.isDirectSetEnabled(context) &&
+                    directSetWallpaperUtils.shouldDirectSet(wallpaperModel) &&
+                    !wallpaperAppliedStatusChecker.isApplied(wallpaperModel)
+            ) {
+                // Setting a static image wallpaper takes time. We should show a state indicating
+                // setting in progress.
+                _isWallpaperApplying.value = wallpaperModel is WallpaperModel.StaticWallpaperModel
+                try {
+                    val success = categoryWallpapersInteractor.setWallpaperDirectly(wallpaperModel)
+                    if (success) {
+                        Toast.makeText(
+                                context,
+                                R.string.wallpaper_set_successfully_message,
+                                Toast.LENGTH_SHORT,
+                            )
+                            .show()
+                    } else {
+                        Toast.makeText(
+                                context,
+                                R.string.set_wallpaper_error_message,
+                                Toast.LENGTH_SHORT,
+                            )
+                            .show()
+                    }
+                } finally {
+                    _isWallpaperApplying.value = false
+                }
             } else {
-                wallpaperPreferences.getHomeWallpaperRemoteId()
+                _navigateToPreview.send(wallpaperModel)
             }
-        if (!homeWallpaperId.isNullOrEmpty()) {
-            appliedWallpaperIds.add(homeWallpaperId)
-        }
-        val isLockWallpaperApplied =
-            wallpaperManager!!.getWallpaperId(WallpaperManager.FLAG_LOCK) >= 0
-        val lockWallpaperId = wallpaperPreferences.getLockWallpaperRemoteId()
-        if (isLockWallpaperApplied && !lockWallpaperId.isNullOrEmpty()) {
-            appliedWallpaperIds.add(lockWallpaperId)
-        }
-        return appliedWallpaperIds
-    }
-
-    private fun WallpaperModel.LiveWallpaperModel.isApplied(
-        currentHomeWallpaper: WallpaperInfo?,
-        currentLockWallpaper: WallpaperInfo?,
-    ): Boolean {
-        val component: WallpaperInfo = liveWallpaperData.systemWallpaperInfo
-        val serviceName = component.serviceName
-        val isAppliedToHome =
-            currentHomeWallpaper != null &&
-                TextUtils.equals(currentHomeWallpaper.serviceName, serviceName)
-        val isAppliedToLock =
-            currentLockWallpaper != null &&
-                TextUtils.equals(currentLockWallpaper.serviceName, serviceName)
-
-        return if (creativeWallpaperData != null) {
-            ((isAppliedToHome || isAppliedToLock) && creativeWallpaperData.isCurrent)
-        } else {
-            isAppliedToHome || isAppliedToLock
         }
     }
 

@@ -16,9 +16,13 @@
 package com.android.wallpaper
 
 import android.content.Context
+import com.android.customization.packtheme.domain.interactor.DefaultPackThemeInteractor
+import com.android.customization.packtheme.domain.interactor.PackThemeInteractor
 import com.android.systemui.shared.customization.data.content.CustomizationProviderClient
 import com.android.systemui.shared.customization.data.content.FakeCustomizationProviderClient
 import com.android.wallpaper.config.BaseFlags
+import com.android.wallpaper.config.DefaultDirectSetWallpaperUtils
+import com.android.wallpaper.config.DirectSetWallpaperUtils
 import com.android.wallpaper.effects.EffectsController
 import com.android.wallpaper.effects.FakeEffectsController
 import com.android.wallpaper.module.DefaultThirdPartyLiveWallpaperModelFactory
@@ -42,6 +46,8 @@ import com.android.wallpaper.picker.common.preview.ui.binder.DefaultWorkspaceBin
 import com.android.wallpaper.picker.common.preview.ui.binder.DefaultWorkspaceCallbackBinder
 import com.android.wallpaper.picker.common.preview.ui.binder.WorkspaceBinder
 import com.android.wallpaper.picker.common.preview.ui.binder.WorkspaceCallbackBinder
+import com.android.wallpaper.picker.customization.data.content.DefaultPromotionUtil
+import com.android.wallpaper.picker.customization.data.content.PromotionUtil
 import com.android.wallpaper.picker.customization.ui.binder.CustomizationOptionsBinder
 import com.android.wallpaper.picker.customization.ui.binder.DefaultCustomizationOptionsBinder
 import com.android.wallpaper.picker.customization.ui.binder.DefaultPackThemeSuggestedEntryBinder
@@ -69,6 +75,8 @@ import com.android.wallpaper.testing.FakeWallpaperModelFactory
 import com.android.wallpaper.testing.TestInjector
 import com.android.wallpaper.testing.TestPartnerProvider
 import com.android.wallpaper.testing.TestWallpaperPreferences
+import com.android.wallpaper.util.DefaultWallpaperAnalysisHelper
+import com.android.wallpaper.util.WallpaperAnalysisHelper
 import com.android.wallpaper.util.WallpaperModelConversionHelper
 import com.android.wallpaper.util.converter.PhotosErrorConvertor
 import com.android.wallpaper.util.converter.WallpaperModelFactory
@@ -86,6 +94,12 @@ import kotlinx.coroutines.runBlocking
     replaces = [WallpaperPicker2AppModule::class],
 )
 abstract class WallpaperPicker2TestModule {
+
+    @Binds
+    @Singleton
+    abstract fun bindWallpaperAnalysisHelper(
+        impl: DefaultWallpaperAnalysisHelper
+    ): WallpaperAnalysisHelper
 
     @Binds
     @Singleton
@@ -193,6 +207,12 @@ abstract class WallpaperPicker2TestModule {
 
     @Binds
     @Singleton
+    abstract fun bindDirectSetWallpaperUtils(
+        impl: DefaultDirectSetWallpaperUtils
+    ): DirectSetWallpaperUtils
+
+    @Binds
+    @Singleton
     abstract fun bindWorkspaceBinder(impl: DefaultWorkspaceBinder): WorkspaceBinder
 
     @Binds
@@ -213,19 +233,32 @@ abstract class WallpaperPicker2TestModule {
         impl: DefaultThirdPartyLiveWallpaperModelFactory
     ): ThirdPartyLiveWallpaperModelFactory
 
+    @Binds @Singleton abstract fun bindPromotionUtil(impl: DefaultPromotionUtil): PromotionUtil
+
+    @Binds
+    @Singleton
+    abstract fun bindPackThemeInteractor(impl: DefaultPackThemeInteractor): PackThemeInteractor
+
     companion object {
 
         @Provides
         @Singleton
         fun provideFlags(): BaseFlags {
-            return object : BaseFlags() {
-                override fun getCachedFlags(
-                    context: Context
-                ): List<CustomizationProviderClient.Flag> {
-                    // TODO (b/465812777) Properly inject FakeCustomizationProviderClient
-                    return runBlocking { FakeCustomizationProviderClient().queryFlags() }
-                }
-            }
+            return TestBaseFlags()
         }
     }
+}
+
+open class TestBaseFlags : BaseFlags() {
+    var desktopStreamlineEnabled = false
+
+    override fun shouldShowDesktopUi(context: Context) =
+        context.resources.configuration.screenWidthDp >= 600
+
+    override fun getCachedFlags(context: Context): List<CustomizationProviderClient.Flag> {
+        // TODO (b/465812777) Properly inject FakeCustomizationProviderClient
+        return runBlocking { FakeCustomizationProviderClient().queryFlags() }
+    }
+
+    override fun isDesktopStreamlineEnabled() = desktopStreamlineEnabled
 }

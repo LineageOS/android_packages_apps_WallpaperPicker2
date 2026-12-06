@@ -19,7 +19,6 @@ package com.android.wallpaper.picker.category.ui.view.viewholder
 import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.Rect
 import android.util.Log
 import android.view.View
@@ -27,17 +26,21 @@ import android.view.ViewStub
 import android.widget.Button
 import android.widget.RelativeLayout
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.widget.TextViewCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.recyclerview.widget.RecyclerView
 import com.android.wallpaper.R
+import com.android.wallpaper.config.BaseFlags
 import com.android.wallpaper.module.logging.UserEventLogger
 import com.android.wallpaper.picker.category.ui.binder.BannerProvider
 import com.android.wallpaper.picker.category.ui.view.adapter.CuratedPhotosAdapter
 import com.android.wallpaper.picker.category.ui.viewmodel.PhotosViewModel
 import com.android.wallpaper.picker.category.ui.viewmodel.TileViewModel
 import com.android.wallpaper.picker.customization.ui.binder.ColorUpdateBinder
+import com.android.wallpaper.picker.customization.ui.compose.desktop.WallpaperCarouselDesktop
 import com.android.wallpaper.picker.customization.ui.view.listener.CarouselHorizontalScrollEnforcer
 import com.android.wallpaper.picker.customization.ui.viewmodel.ColorUpdateViewModel
 import com.android.wallpaper.picker.data.PhotosErrorData
@@ -55,6 +58,8 @@ class CuratedPhotoSectionViewHolder(
 
     // recycler view for the tiles
     private val sectionTiles: RecyclerView = itemView.requireViewById(R.id.category_wallpaper_tiles)
+    private val sectionTilesCompose: ComposeView =
+        itemView.requireViewById(R.id.category_wallpaper_tiles_desktop)
 
     // ideally we should re-use section title for more photos label but we cannot because of the
     // different layout params and positioning of these labels
@@ -137,6 +142,8 @@ class CuratedPhotoSectionViewHolder(
 
         // in case there are no suggested photos or suggested photos are less than 3
         if (!item.isSuggestedPhotoCarouselVisible) {
+            sectionTiles.visibility = View.GONE
+            sectionTilesCompose.visibility = View.GONE
             val layoutParams = morePhotosButton.layoutParams as RelativeLayout.LayoutParams
             layoutParams.removeRule(RelativeLayout.ALIGN_PARENT_END)
             layoutParams.addRule(RelativeLayout.CENTER_HORIZONTAL)
@@ -158,12 +165,28 @@ class CuratedPhotoSectionViewHolder(
                     val index = categoryHeader.indexOfChild(viewStub)
                     categoryHeader.removeView(viewStub)
                     signInBannerView?.layoutParams = viewStubLayoutParams
+
+                    dismissButton?.background =
+                        AppCompatResources.getDrawable(
+                            itemView.context,
+                            R.drawable.button_rounded_corners_transparent,
+                        )
+
+                    signInButton?.background =
+                        AppCompatResources.getDrawable(
+                            itemView.context,
+                            R.drawable.button_rounded_corners,
+                        )
+
                     categoryHeader.addView(signInBannerView, index)
 
                     val bannerTitle = bannerProvider?.getBannerTitle(signInBannerView)
                     val bannerDescription = bannerProvider?.getBannerDescription(signInBannerView)
                     val photoIcon = bannerProvider?.getIcon(signInBannerView)
-                    dismissButton?.setBackgroundColor(Color.TRANSPARENT)
+
+                    // Make the photo icon non-focusable
+                    photoIcon?.isFocusable = false
+                    photoIcon?.isClickable = false
 
                     // This is needed in order to allow activity starts using pending intent
                     // Ref:
@@ -273,23 +296,40 @@ class CuratedPhotoSectionViewHolder(
             morePhotosLabel.visibility = View.GONE
         } else {
             morePhotosLabel.visibility = View.VISIBLE
-            sectionTiles.adapter =
-                CuratedPhotosAdapter(
-                    item.tileViewModels,
-                    curatedPhotosTimeUtil,
-                    userEventLogger,
-                    onInvalidPhoto,
-                )
-            val currentParams = sectionTiles.layoutParams
-            currentParams.height =
-                sectionTiles.context.resources.getDimension(R.dimen.curated_photo_height).toInt()
-            sectionTiles.layoutParams = currentParams
-            val layoutManagerCuratedPhotos = CarouselLayoutManager()
-            sectionTiles.layoutManager = layoutManagerCuratedPhotos
-            val horizontalScrollEnforcer = CarouselHorizontalScrollEnforcer(itemView.context)
-            sectionTiles.clearOnScrollListeners()
-            sectionTiles.addOnScrollListener(horizontalScrollEnforcer)
-            sectionTiles.addOnItemTouchListener(horizontalScrollEnforcer)
+            if (BaseFlags.get(itemView.context).shouldShowDesktopUi(itemView.context)) {
+                sectionTiles.visibility = View.GONE
+                sectionTilesCompose.visibility = View.VISIBLE
+                sectionTilesCompose.setContent {
+                    WallpaperCarouselDesktop(
+                        items = item.tileViewModels,
+                        curatedPhotosTimeUtil = curatedPhotosTimeUtil,
+                        userEventLogger = userEventLogger,
+                        isWallpaperApplying = item.isWallpaperApplying,
+                    )
+                }
+            } else {
+                sectionTiles.visibility = View.VISIBLE
+                sectionTilesCompose.visibility = View.GONE
+                sectionTiles.adapter =
+                    CuratedPhotosAdapter(
+                        item.tileViewModels,
+                        curatedPhotosTimeUtil,
+                        userEventLogger,
+                        onInvalidPhoto,
+                    )
+                val currentParams = sectionTiles.layoutParams
+                currentParams.height =
+                    sectionTiles.context.resources
+                        .getDimension(R.dimen.curated_photo_height)
+                        .toInt()
+                sectionTiles.layoutParams = currentParams
+                val layoutManagerCuratedPhotos = CarouselLayoutManager()
+                sectionTiles.layoutManager = layoutManagerCuratedPhotos
+                val horizontalScrollEnforcer = CarouselHorizontalScrollEnforcer(itemView.context)
+                sectionTiles.clearOnScrollListeners()
+                sectionTiles.addOnScrollListener(horizontalScrollEnforcer)
+                sectionTiles.addOnItemTouchListener(horizontalScrollEnforcer)
+            }
             morePhotosButton.setOnClickListener { _ -> item.onSectionClicked?.invoke() }
         }
     }

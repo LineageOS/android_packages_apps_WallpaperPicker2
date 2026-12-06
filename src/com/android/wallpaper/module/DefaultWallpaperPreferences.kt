@@ -960,6 +960,23 @@ constructor(@ApplicationContext private val context: Context) : WallpaperPrefere
         )
     }
 
+    override fun setHasHomepagePreviewTooltipBeenShown(hasTooltipBeenShown: Boolean) {
+        sharedPrefs
+            .edit()
+            .putBoolean(
+                WallpaperPreferenceKeys.KEY_HAS_HOMEPAGE_PREVIEW_TOOLTIP_BEEN_SHOWN,
+                hasTooltipBeenShown,
+            )
+            .apply()
+    }
+
+    override fun getHasHomepagePreviewTooltipBeenShown(): Boolean {
+        return sharedPrefs.getBoolean(
+            WallpaperPreferenceKeys.KEY_HAS_HOMEPAGE_PREVIEW_TOOLTIP_BEEN_SHOWN,
+            false,
+        )
+    }
+
     override fun setHasFullPreviewTooltipBeenShown(hasTooltipBeenShown: Boolean) {
         sharedPrefs
             .edit()
@@ -975,6 +992,38 @@ constructor(@ApplicationContext private val context: Context) : WallpaperPrefere
             WallpaperPreferenceKeys.KEY_HAS_FULL_PREVIEW_TOOLTIP_BEEN_SHOWN,
             false,
         )
+    }
+
+    override fun setIconsNewLabelVersion(version: Int) {
+        noBackupPrefs.edit().putInt(NoBackupKeys.KEY_ICONS_NEW_LABEL_VERSION, version).apply()
+    }
+
+    override fun getIconsNewLabelVersion(): Int {
+        return noBackupPrefs.getInt(NoBackupKeys.KEY_ICONS_NEW_LABEL_VERSION, 0)
+    }
+
+    override fun setClockNewLabelVersion(version: Int) {
+        noBackupPrefs.edit().putInt(NoBackupKeys.KEY_CLOCK_NEW_LABEL_VERSION, version).apply()
+    }
+
+    override fun getClockNewLabelVersion(): Int {
+        return noBackupPrefs.getInt(NoBackupKeys.KEY_CLOCK_NEW_LABEL_VERSION, 0)
+    }
+
+    override fun setColorsNewLabelVersion(version: Int) {
+        noBackupPrefs.edit().putInt(NoBackupKeys.KEY_COLORS_NEW_LABEL_VERSION, version).apply()
+    }
+
+    override fun getColorsNewLabelVersion(): Int {
+        return noBackupPrefs.getInt(NoBackupKeys.KEY_COLORS_NEW_LABEL_VERSION, 0)
+    }
+
+    override fun setPackThemeNewLabelVersion(version: Int) {
+        noBackupPrefs.edit().putInt(NoBackupKeys.KEY_PACK_THEME_NEW_LABEL_VERSION, version).apply()
+    }
+
+    override fun getPackThemeNewLabelVersion(): Int {
+        return noBackupPrefs.getInt(NoBackupKeys.KEY_PACK_THEME_NEW_LABEL_VERSION, 0)
     }
 
     private fun setFirstLaunchDateSinceSetup(firstLaunchDate: Int) {

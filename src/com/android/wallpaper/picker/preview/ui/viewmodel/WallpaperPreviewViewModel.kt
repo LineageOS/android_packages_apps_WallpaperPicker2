@@ -51,14 +51,19 @@ import com.android.wallpaper.picker.preview.data.repository.ImageEffectsReposito
 import com.android.wallpaper.picker.preview.domain.interactor.PreviewActionsInteractor
 import com.android.wallpaper.picker.preview.domain.interactor.WallpaperPreviewInteractor
 import com.android.wallpaper.picker.preview.shared.model.FullPreviewCropModel
+import com.android.wallpaper.picker.preview.shared.model.toPreviewConfigModel
 import com.android.wallpaper.picker.preview.ui.WallpaperPreviewActivity
+import com.android.wallpaper.picker.preview.ui.WallpaperPreviewActivity.Companion.DEFAULT_EFFECT_TYPE
+import com.android.wallpaper.picker.preview.ui.WallpaperPreviewActivity.Companion.LAUNCH_SETTINGS_ACTIVITY
 import com.android.wallpaper.picker.preview.ui.WallpaperPreviewActivity.Companion.SHOULD_NAVIGATE_TO_EXTENDED_WALLPAPER_EFFECTS
 import com.android.wallpaper.picker.preview.ui.binder.ApplyWallpaperOptionsProvider
 import com.android.wallpaper.picker.preview.ui.binder.PreviewTooltipBinder
 import com.android.wallpaper.picker.preview.ui.util.AccessibilityUtil
 import com.android.wallpaper.util.DisplayUtils
 import com.android.wallpaper.util.PreviewUtils
+import com.android.wallpaper.util.WallpaperAppliedStatusChecker
 import com.android.wallpaper.util.WallpaperConnection.WhichPreview
+import com.android.wallpaper.util.wallpaperconnection.LiveWallpaperConnectionUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -76,6 +81,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.runningFold
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -93,6 +99,8 @@ constructor(
     @HomeScreenPreviewUtils private val homePreviewUtils: PreviewUtils,
     @LockScreenPreviewUtils private val lockPreviewUtils: PreviewUtils,
     @ApplicationContext private val context: Context,
+    private val wallpaperAppliedStatusChecker: WallpaperAppliedStatusChecker,
+    private val liveWallpaperConnectionUtils: LiveWallpaperConnectionUtils,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -168,14 +176,87 @@ constructor(
     val launchedForWallpaperEffects =
         savedStateHandle.get<Boolean>(SHOULD_NAVIGATE_TO_EXTENDED_WALLPAPER_EFFECTS) ?: false
 
+    val defaultSelectedEffect = savedStateHandle.get<String?>(DEFAULT_EFFECT_TYPE)
+
+    // We allow launching the effects Activity only once when entering the wallpaper preview screen
+    // with the intent flag of launchedForWallpaperEffects true.
+    var wallpaperEffectsLaunched = false
+
+    val launchedWithSettings: Boolean =
+        savedStateHandle.get<Boolean>(LAUNCH_SETTINGS_ACTIVITY) ?: false
+
+    // We allow launching the settings Activity only once when entering the wallpaper preview screen
+    // with the intent flag of launchedWithSettings true.
+    var settingsActivityLaunched = false
+
     private fun getWallpaperPreviewSource(): Screen = if (isViewAsHome) HOME_SCREEN else LOCK_SCREEN
 
     val wallpaper: StateFlow<WallpaperModel?> = interactor.wallpaperModel
 
+    val livePreviewConfigViewModel: Flow<PreviewConfigViewModel?> =
+        wallpaper
+            .map { wallpaperModel ->
+                (wallpaperModel as? LiveWallpaperModel)?.let { liveModel ->
+                    val configModel =
+                        liveModel.liveWallpaperData.description.toPreviewConfigModel(context)
+                    val options = configModel?.options
+                    options?.let {
+                        PreviewConfigViewModel(
+                            options = it,
+                            label = configModel.option?.label,
+                            liveModel = liveModel,
+                            getCurrentDescription = { previewDescription },
+                            updateCurrentDescription = ::updateCurrentDescription,
+                        )
+                    }
+                }
+            }
+            // Make this a shared flow so config change restarts do not trigger re-emit and reset
+            // LivePreviewConfigViewModel
+            .shareIn(scope = viewModelScope, started = SharingStarted.Lazily, replay = 1)
+
     val preferredClockSize: Flow<ClockSize?> = interactor.preferredClockSize
+
+    /**
+     * PreviewConfigScene allows specifying a temporary description that is different from the one
+     * in the current model during the option selection process. [previewDescription] tracks that
+     * value until it is either accepted or discarded.
+     */
+    var previewDescription: WallpaperDescription? = null
 
     fun setPreviewWallpaperModel(wallpaperModel: WallpaperModel) {
         interactor.setPreviewWallpaper(wallpaperModel)
+    }
+
+    fun reEmitWallpaperModel() {
+        interactor.reEmitWallpaperModel()
+    }
+
+    // Updates all preview engines to use the given temporary description
+    fun updateCurrentDescription(description: WallpaperDescription) {
+        previewDescription = description
+        liveWallpaperConnectionUtils.getPreviewEngines(description.id).forEach { engine ->
+            engine.updateDescription(description)
+        }
+    }
+
+    // Accepts the temporary description by updating the current preview model to use it
+    fun updatePreviewWithCurrentDescription(liveModel: LiveWallpaperModel) {
+        previewDescription?.let {
+            val updatedModel = liveModel.updateDescription(it)
+            setPreviewWallpaperModel(updatedModel)
+            previewDescription = null
+        }
+    }
+
+    // Rejects the temporary description and resets the preview engines to the one in the current
+    // preview model
+    fun resetCurrentDescription() {
+        (interactor.wallpaperModel.value as? LiveWallpaperModel)
+            ?.liveWallpaperData
+            ?.description
+            ?.let { updateCurrentDescription(it) }
+        previewDescription = null
     }
 
     @UserEventLogger.SetWallpaperEntryPoint
@@ -209,8 +290,9 @@ constructor(
         _shouldForceDesktopFullscreen.value = value
     }
 
-    val shouldEnableClickOnPager: Flow<Boolean> =
-        _currentPreviewScreen.map { it != PreviewScreen.FULL_PREVIEW }
+    val shouldEnableClickOnPager: Flow<Boolean> = _currentPreviewScreen.map {
+        it != PreviewScreen.FULL_PREVIEW
+    }
 
     val smallPreviewTabs = Screen.entries.toList()
 
@@ -392,6 +474,9 @@ constructor(
         return false
     }
 
+    private val _hasClickedOnSmallPreview = MutableStateFlow(false)
+    val hasClickedOnSmallPreview = _hasClickedOnSmallPreview.asStateFlow()
+
     fun onTransitionToFullPreview() {
         _currentPreviewScreen.value = PreviewScreen.FULL_PREVIEW
     }
@@ -416,8 +501,9 @@ constructor(
         _wallpaperDisplaySize.value = displayUtils.getRealSize(displayUtils.getWallpaperDisplay())
     }
 
-    private val isWallpaperCroppable: Flow<Boolean> =
-        wallpaper.map { wallpaper -> wallpaper?.isCroppable() ?: false }
+    private val isWallpaperCroppable: Flow<Boolean> = wallpaper.map { wallpaper ->
+        wallpaper?.isCroppable() ?: false
+    }
 
     val smallTooltipViewModel =
         object : PreviewTooltipBinder.TooltipViewModel {
@@ -492,6 +578,7 @@ constructor(
             .combine(_wallpaperConnectionColors) { _, wallpaperConnectionColors ->
                 wallpaperConnectionColors
             }
+            .filter { it is WallpaperColorsModel.Loaded }
             .distinctUntilChanged()
     val wallpaperColorsModel: Flow<WallpaperColorsModel> =
         merge(liveWallpaperColors, staticWallpaperPreviewViewModel.wallpaperColors).combine(
@@ -559,18 +646,18 @@ constructor(
             }
         }
 
-    val onCancelCrop: Flow<(() -> Unit)?> =
-        wallpaper.map { wallpaper ->
-            if (wallpaper is StaticWallpaperModel && !wallpaper.isDownloadableWallpaper()) {
-                { staticWallpaperPreviewViewModel.forceEmitFullResWallpaperViewModel() }
-            } else {
-                null
-            }
+    val onCancelCrop: Flow<(() -> Unit)?> = wallpaper.map { wallpaper ->
+        if (wallpaper is StaticWallpaperModel && !wallpaper.isDownloadableWallpaper()) {
+            { staticWallpaperPreviewViewModel.forceEmitFullResWallpaperViewModel() }
+        } else {
+            null
         }
+    }
 
     // Set wallpaper button and set wallpaper dialog
-    val isSetWallpaperButtonVisible: Flow<Boolean> =
-        wallpaper.map { it != null && !it.isDownloadableWallpaper() }
+    val isSetWallpaperButtonVisible: Flow<Boolean> = wallpaper.map {
+        it != null && !it.isDownloadableWallpaper()
+    }
 
     val isSetWallpaperButtonEnabled: Flow<Boolean> =
         combine(
@@ -583,6 +670,18 @@ constructor(
                 !(wallpaper is StaticWallpaperModel && fullResWallpaperViewModel == null) &&
                 imageEffectsModel.status !=
                     ImageEffectsRepository.EffectStatus.EFFECT_APPLY_IN_PROGRESS
+        }
+
+    val isWallpaperApplied: Flow<Boolean> = wallpaper.map { wallpaperModel ->
+        wallpaperModel?.let { wallpaperAppliedStatusChecker.isApplied(it) } ?: false
+    }
+
+    val isDesktopApplyButtonEnabled: Flow<Boolean> =
+        combine(isSetWallpaperButtonEnabled, hasClickedOnSmallPreview, isWallpaperApplied) {
+            isEnabled,
+            hasClickedOnSmallPreview,
+            isWallpaperApplied ->
+            isEnabled && (hasClickedOnSmallPreview || !isWallpaperApplied)
         }
 
     val onSetWallpaperButtonClicked: Flow<(() -> Unit)?> =
@@ -607,21 +706,23 @@ constructor(
     val setWallpaperDialogSelectedScreens: StateFlow<Set<Screen>> =
         _setWallpaperDialogSelectedScreens.asStateFlow()
 
-    val isApplyButtonEnabled: Flow<Boolean> =
-        setWallpaperDialogSelectedScreens.map { it.isNotEmpty() }
+    val isApplyButtonEnabled: Flow<Boolean> = setWallpaperDialogSelectedScreens.map {
+        it.isNotEmpty()
+    }
 
-    val applyWallpaperSubTitle: Flow<String?> =
-        wallpaper.map { model ->
-            (model as? LiveWallpaperModel)?.liveWallpaperData?.description?.let {
-                applyWallpaperOptionsProvider.getSuggestedWallpaperDestinationReason(it)
-            }
+    val applyWallpaperSubTitle: Flow<String?> = wallpaper.map { model ->
+        (model as? LiveWallpaperModel)?.liveWallpaperData?.description?.let {
+            applyWallpaperOptionsProvider.getSuggestedWallpaperDestinationReason(it)
         }
+    }
 
-    val isHomeCheckBoxChecked: Flow<Boolean> =
-        setWallpaperDialogSelectedScreens.map { it.contains(HOME_SCREEN) }
+    val isHomeCheckBoxChecked: Flow<Boolean> = setWallpaperDialogSelectedScreens.map {
+        it.contains(HOME_SCREEN)
+    }
 
-    val isLockCheckBoxChecked: Flow<Boolean> =
-        setWallpaperDialogSelectedScreens.map { it.contains(LOCK_SCREEN) }
+    val isLockCheckBoxChecked: Flow<Boolean> = setWallpaperDialogSelectedScreens.map {
+        it.contains(LOCK_SCREEN)
+    }
 
     val onHomeCheckBoxChecked: Flow<() -> Unit> = flowOf {
         onSetWallpaperDialogScreenSelected(HOME_SCREEN)
@@ -631,7 +732,7 @@ constructor(
         onSetWallpaperDialogScreenSelected(LOCK_SCREEN)
     }
 
-    private fun initSetWallpaperDialogScreenSelected(screen: Set<Screen>) {
+    fun initSetWallpaperDialogScreenSelected(screen: Set<Screen>) {
         _setWallpaperDialogSelectedScreens.value = screen
     }
 
@@ -645,15 +746,15 @@ constructor(
             }
     }
 
-    val suggestedWallpaperDestination: Flow<WallpaperDestination?> =
-        wallpaper.map { model ->
-            (model as? LiveWallpaperModel)?.liveWallpaperData?.description?.let {
-                applyWallpaperOptionsProvider.getSuggestedWallpaperDestination(it)
-            }
+    val suggestedWallpaperDestination: Flow<WallpaperDestination?> = wallpaper.map { model ->
+        (model as? LiveWallpaperModel)?.liveWallpaperData?.description?.let {
+            applyWallpaperOptionsProvider.getSuggestedWallpaperDestination(it)
         }
+    }
 
-    val disableApplyWallpaperSelectionCheckBox: Flow<Boolean> =
-        suggestedWallpaperDestination.map { it != null }
+    val disableApplyWallpaperSelectionCheckBox: Flow<Boolean> = suggestedWallpaperDestination.map {
+        it != null
+    }
 
     val onNextButtonClicked: Flow<(() -> Unit)?> =
         combine(isSetWallpaperButtonEnabled, suggestedWallpaperDestination, ::Pair).map {
@@ -699,6 +800,15 @@ constructor(
                 when (wallpaper) {
                     is StaticWallpaperModel ->
                         fullResWallpaperViewModel?.let {
+                            val cropModelsToUse =
+                                if (
+                                    staticWallpaperPreviewViewModel.fullPreviewCropModels
+                                        .isNotEmpty()
+                                ) {
+                                    staticWallpaperPreviewViewModel.fullPreviewCropModels
+                                } else {
+                                    it.fullPreviewCropModels
+                                }
                             interactor.setStaticWallpaper(
                                 setWallpaperEntryPoint = wallpaperEntryPoint,
                                 destination = destination,
@@ -706,12 +816,7 @@ constructor(
                                 bitmap = it.rawWallpaperBitmap,
                                 wallpaperSize = it.rawWallpaperSize,
                                 asset = it.asset,
-                                fullPreviewCropModels =
-                                    if (it.fullPreviewCropModels.isNullOrEmpty()) {
-                                        staticWallpaperPreviewViewModel.fullPreviewCropModels
-                                    } else {
-                                        it.fullPreviewCropModels
-                                    },
+                                fullPreviewCropModels = cropModelsToUse,
                             )
                         }
                     is LiveWallpaperModel -> {
@@ -797,9 +902,9 @@ constructor(
     }
 
     val isSmallPreviewClickable =
-        actionsInteractor.imageEffectsModel.map {
-            (it.status != ImageEffectsRepository.EffectStatus.EFFECT_APPLY_IN_PROGRESS)
-        }
+        actionsInteractor.imageEffectsModel
+            .map { (it.status != ImageEffectsRepository.EffectStatus.EFFECT_APPLY_IN_PROGRESS) }
+            .stateIn(scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = false)
 
     fun onSmallPreviewClicked(
         screen: Screen,
@@ -812,6 +917,7 @@ constructor(
                     // If the selected preview matches the selected tab, navigate to full preview.
                     {
                         smallTooltipViewModel.dismissTooltip()
+                        _hasClickedOnSmallPreview.value = true
                         _fullPreviewConfigViewModel.value =
                             FullPreviewConfigViewModel(screen, deviceDisplayType)
                         navigate()
@@ -824,6 +930,29 @@ constructor(
                 null
             }
         }
+
+    /** On preview clicked. This is called in the small wallpaper preview scene. */
+    fun onPreviewClicked(
+        screen: Screen,
+        deviceDisplayType: DeviceDisplayType,
+        navigate: () -> Unit,
+    ) {
+        val isClickable = isSmallPreviewClickable.value
+        val selectedTab = smallPreviewSelectedTab.value
+        if (isClickable) {
+            if (selectedTab == screen) {
+                // If the selected preview matches the selected tab, navigate to full preview.
+                smallTooltipViewModel.dismissTooltip()
+                _hasClickedOnSmallPreview.value = true
+                _fullPreviewConfigViewModel.value =
+                    FullPreviewConfigViewModel(screen, deviceDisplayType)
+                navigate()
+            } else {
+                // If the selected preview doesn't match the selected tab, switch tab to match.
+                setSmallPreviewSelectedTab(screen)
+            }
+        }
+    }
 
     fun setDefaultFullPreviewConfigViewModel(deviceDisplayType: DeviceDisplayType) {
         _fullPreviewConfigViewModel.value =
@@ -843,6 +972,18 @@ constructor(
     @VisibleForTesting
     fun isAccessibilityEnabled(am: AccessibilityManager): Boolean {
         return AccessibilityUtil.isAccessibilityEnabled(am)
+    }
+
+    private fun LiveWallpaperModel.updateDescription(
+        newDescription: WallpaperDescription
+    ): LiveWallpaperModel {
+        val updatedLiveData = liveWallpaperData.copy(description = newDescription)
+        return LiveWallpaperModel(
+            commonWallpaperData,
+            updatedLiveData,
+            creativeWallpaperData,
+            internalLiveWallpaperData,
+        )
     }
 
     companion object {

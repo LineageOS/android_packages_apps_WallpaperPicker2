@@ -16,14 +16,12 @@
 
 package com.android.wallpaper.picker.wallpapers.ui.view.compose
 
-import android.app.Activity
 import android.graphics.Point
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.compose.animation.AnimatedVisibility
@@ -31,7 +29,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,9 +66,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleDefaults.InsetFocusRingRippleThemeConfiguration
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +93,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
@@ -103,10 +108,12 @@ import com.android.compose.PlatformOutlinedButton
 import com.android.compose.PlatformTextButton
 import com.android.compose.ui.graphics.painter.rememberDrawablePainter
 import com.android.wallpaper.R
+import com.android.wallpaper.config.BaseFlags
 import com.android.wallpaper.picker.wallpapers.ui.view.viewmodel.CategoryWallpapersContentViewModel
 import com.android.wallpaper.picker.wallpapers.ui.view.viewmodel.CategoryWallpapersItemViewModel
 import com.android.wallpaper.util.ResourceUtils
 import com.android.wallpaper.util.SizeCalculator
+import com.bumptech.glide.Glide
 import kotlinx.coroutines.launch
 
 /** Scale factor used to calculate the height of template tiles */
@@ -142,13 +149,51 @@ fun WallpapersScreenContent(
     isRotationDialogShowing: Boolean,
     isRotationLoading: Boolean,
     networkPreference: Int,
+    onPopBackFragmentStack: (() -> Unit),
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(true) }
     val horizontalPadding = dimensionResource(R.dimen.grid_item_start)
-
     val columnCount = rememberColumnCount()
+    val context = LocalContext.current
+    val isFocusRingsEnabled = remember { BaseFlags.get(context).isFocusRingsEnabled() }
 
+    val content =
+        @Composable {
+            WallpapersScreenMainContent(
+                viewModel = viewModel,
+                isRotationDialogShowing = isRotationDialogShowing,
+                isRotationLoading = isRotationLoading,
+                networkPreference = networkPreference,
+                onPopBackFragmentStack = onPopBackFragmentStack,
+                columnCount = columnCount,
+                horizontalPadding = horizontalPadding,
+                modifier = modifier,
+            )
+        }
+
+    if (isFocusRingsEnabled) {
+        CompositionLocalProvider(
+            LocalRippleThemeConfiguration provides InsetFocusRingRippleThemeConfiguration,
+            content = content,
+        )
+    } else {
+        content()
+    }
+}
+
+@Composable
+private fun WallpapersScreenMainContent(
+    viewModel: CategoryWallpapersContentViewModel,
+    isRotationDialogShowing: Boolean,
+    isRotationLoading: Boolean,
+    networkPreference: Int,
+    onPopBackFragmentStack: (() -> Unit),
+    columnCount: Int,
+    horizontalPadding: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    var expanded by remember { mutableStateOf(true) }
     Column(
         modifier =
             modifier
@@ -179,7 +224,7 @@ fun WallpapersScreenContent(
                             SecondaryHeader(
                                 title = item.title,
                                 isExpanded = expanded,
-                                isNewUi = viewModel.isNewUIEnabled,
+                                isNewUi = viewModel.isCollapsableSectionUi,
                                 onToggle = { expanded = !expanded },
                                 horizontalPadding = 0.dp,
                             )
@@ -187,13 +232,24 @@ fun WallpapersScreenContent(
                     }
 
                     is CategoryWallpapersItemViewModel.TemplateThumbnailsViewModelCategory -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            HorizontalGridSection(
-                                thumbnails = item.thumbnailAssets,
-                                viewModel = viewModel,
-                                maxRows = 2,
-                                contentPadding = PaddingValues(horizontal = 0.dp),
-                            )
+                        if (viewModel.isCollapsableSectionUi) {
+                            items(item.thumbnailAssets) { thumbnail ->
+                                ThumbnailCard(
+                                    thumbnail = thumbnail,
+                                    viewModel = viewModel,
+                                    modifier = Modifier.padding(4.dp).aspectRatio(1f),
+                                    showLabel = true,
+                                )
+                            }
+                        } else {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                HorizontalGridSection(
+                                    thumbnails = item.thumbnailAssets,
+                                    viewModel = viewModel,
+                                    maxRows = 2,
+                                    contentPadding = PaddingValues(horizontal = 0.dp),
+                                )
+                            }
                         }
                     }
 
@@ -259,7 +315,7 @@ fun WallpapersScreenContent(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Start,
-                        modifier = modifier.fillMaxWidth().offset(x = -24.dp),
+                        modifier = modifier.fillMaxWidth().offset(x = (-24).dp),
                     ) {
                         Checkbox(
                             checked = networkPreference != 0,
@@ -279,7 +335,14 @@ fun WallpapersScreenContent(
             },
             confirmButton = {
                 if (!isRotationLoading) {
-                    PlatformTextButton(onClick = { viewModel.onRotationStart?.invoke() }) {
+                    PlatformTextButton(
+                        onClick = {
+                            scope.launch {
+                                viewModel.startRotation?.invoke()
+                                onPopBackFragmentStack.invoke()
+                            }
+                        }
+                    ) {
                         Text(stringResource(android.R.string.ok))
                     }
                 }
@@ -319,20 +382,25 @@ fun SecondaryHeader(
     modifier: Modifier = Modifier,
 ) {
     if (isNewUi) {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .clickable { onToggle() }
-                    .padding(start = horizontalPadding, end = 10.dp, top = 12.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(text = title, fontWeight = FontWeight.W500, fontSize = 16.sp)
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_arrow_forward_24px),
-                contentDescription = null,
-                modifier = Modifier.rotate(if (isExpanded) 90f else 0f),
-            )
+        Surface(onClick = onToggle, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier =
+                    Modifier.padding(
+                        start = horizontalPadding,
+                        end = 10.dp,
+                        top = 12.dp,
+                        bottom = 8.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(text = title, fontWeight = FontWeight.W500, fontSize = 16.sp)
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_arrow_forward_24px),
+                    contentDescription = null,
+                    modifier = Modifier.rotate(if (isExpanded) 90f else 0f),
+                )
+            }
         }
     } else {
         SectionLabel(title, Modifier.padding(start = horizontalPadding))
@@ -475,19 +543,28 @@ fun ThumbnailCard(
     modifier: Modifier = Modifier,
     showLabel: Boolean = false,
 ) {
+    val context = LocalContext.current
+    val isDesktop = remember {
+        BaseFlags.get(context).isDesktopStreamlineEnabled() &&
+            BaseFlags.get(context).shouldShowDesktopUi(context)
+    }
+    val interactionSource =
+        remember(isDesktop) { if (isDesktop) MutableInteractionSource() else null }
+    val isHovered = interactionSource?.collectIsHoveredAsState()?.value == true
+    val isFocused = interactionSource?.collectIsFocusedAsState()?.value == true
+    val shouldShowEditButton = isHovered || isFocused
+
     Card(
+        onClick = { thumbnail.onClick?.invoke() },
         modifier = modifier.testTag(THUMBNAIL_TEST_TAG),
         shape = RoundedCornerShape(dimensionResource(id = R.dimen.grid_item_all_radius_small)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        interactionSource = interactionSource,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AssetImageView(
-                thumbnail = thumbnail,
-                viewModel = viewModel,
-                modifier = Modifier.fillMaxSize(),
-            )
+            AssetImageView(thumbnail = thumbnail, modifier = Modifier.fillMaxSize())
             if (showLabel) {
-                if (viewModel.isNewUIEnabled) {
+                if (viewModel.isCollapsableSectionUi) {
                     Text(
                         text = thumbnail.title ?: stringResource(R.string.default_wallpaper_title),
                         modifier =
@@ -512,6 +589,9 @@ fun ThumbnailCard(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
                 )
             } else if (thumbnail.isApplied) {
+                if (shouldShowEditButton) {
+                    EditButton(modifier = Modifier.align(Alignment.Center))
+                }
                 LayerListImage(
                     id = R.drawable.wallpaper_check_circle_24dp,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
@@ -564,46 +644,67 @@ fun LoadingSpinner(isLoading: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun AssetImageView(
     thumbnail: CategoryWallpapersItemViewModel.ThumbnailsViewModelCategory,
-    viewModel: CategoryWallpapersContentViewModel,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
 
-    val coroutineScope = rememberCoroutineScope()
-
-    val launcher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.StartActivityForResult(),
-            onResult = { result ->
-                if (result.resultCode == Activity.RESULT_OK) {
-                    coroutineScope.launch { viewModel.dismissScreen() }
+    Box(modifier = modifier.semantics { contentDescription = thumbnail.contentDescription ?: "" }) {
+        AndroidView(
+            factory = { ctx ->
+                ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    layoutParams =
+                        ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
             },
-        )
-
-    AndroidView(
-        factory = { ctx ->
-            ImageView(ctx).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                layoutParams =
-                    ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                contentDescription = thumbnail.contentDescription ?: ""
-            }
-        },
-        update = { imageView ->
-            thumbnail.thumbnailAsset.loadDrawable(
-                context,
-                imageView,
-                ResourceUtils.getColorAttr(context, android.R.attr.colorSecondary),
-            )
-        },
-        modifier =
-            modifier.clickable {
-                val intent = thumbnail.getLaunchActivityIntent?.invoke()
-                intent?.let { launcher.launch(it) }
+            update = { imageView ->
+                val currentAssetTag = thumbnail.thumbnailAsset
+                // Skip redundant image loads on recomposition if the thumbnail asset hasn't
+                // changed.
+                if (imageView.tag == currentAssetTag) return@AndroidView
+                imageView.tag = currentAssetTag
+                thumbnail.thumbnailAsset.loadDrawable(
+                    context,
+                    imageView,
+                    ResourceUtils.getColorAttr(context, android.R.attr.colorSecondary),
+                )
             },
-    )
+            onRelease = { imageView ->
+                imageView.tag = null
+                Glide.with(context.applicationContext).clear(imageView)
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun EditButton(modifier: Modifier = Modifier) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.tertiary,
+        contentColor = MaterialTheme.colorScheme.onTertiary,
+        shadowElevation = 1.dp,
+        modifier = modifier.height(40.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_edit),
+                contentDescription = null,
+                modifier = Modifier.padding(end = 8.dp).size(18.dp),
+            )
+            Text(
+                text = stringResource(id = R.string.edit_live_wallpaper),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
 }

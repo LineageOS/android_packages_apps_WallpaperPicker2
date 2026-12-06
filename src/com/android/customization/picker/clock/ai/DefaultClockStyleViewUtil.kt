@@ -17,16 +17,33 @@
 package com.android.customization.picker.clock.ai
 
 import android.content.Context
+import android.content.Intent
 import com.android.customization.picker.clock.model.ClockStyleModel
 import com.android.wallpaper.picker.option.ui.viewmodel.OptionItemViewModel2
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 @Singleton
 class DefaultClockStyleViewUtil @Inject constructor() : ClockStyleViewUtil {
-    override fun getEntryPointOptionViewModel(
-        context: Context
+    override fun getClockEditorEntryPointOptionViewModel(
+        context: Context,
+        requestNavigation: ((intent: Intent) -> Unit)?,
     ): OptionItemViewModel2<ClockStyleModel>? {
         return null
+    }
+
+    override fun getPresetClockViewModelsFlow(
+        context: Context,
+        requestNavigation: ((intent: Intent) -> Unit)?,
+    ): Flow<List<OptionItemViewModel2<ClockStyleModel>>> {
+        return emptyFlow()
+    }
+
+    override fun refreshPresetClocks() {}
+
+    override fun createClockEditorIntent(clockId: String?): Intent {
+        return Intent()
     }
 }

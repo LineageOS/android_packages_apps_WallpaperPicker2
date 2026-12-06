@@ -142,6 +142,9 @@
        suggested photos are present. [CHAR LIMIT=30] -->
     <string name="choose_a_photo">Choose a photo</string>
 
+    <!-- Toast message to notify that there's no app available to choose photos. -->
+    <string name="no_photo_picker_app_toast">Can\'t open app to choose photos</string>
+
     <!-- Title of a feature where the wallpaper changes on a daily basis. [CHAR LIMIT=50] -->
     <string name="daily_refresh_tile_title">Daily wallpaper</string>
 
@@ -356,6 +359,16 @@
 
     <!-- Label for the 'Info' tab of view pager in wallpaper preview activity. [CHAR_LIMIT=25] -->
     <string name="tab_info">Info</string>
+    <!-- Accessibility pane title for wallpaper info when it has both title and subtitle. [CHAR_LIMIT=NONE] -->
+    <string name="wallpaper_description_pane_title_with_subtitle">Wallpaper Description. %1$s. %2$s</string>
+    <!-- Accessibility pane title for wallpaper info when it has title and two subtitles. [CHAR_LIMIT=NONE] -->
+    <string name="wallpaper_description_pane_title_with_two_subtitles">Wallpaper Description. %1$s. %2$s. %3$s</string>
+    <!-- Accessibility pane title for wallpaper info when it only has title. [CHAR_LIMIT=NONE] -->
+    <string name="wallpaper_description_pane_title_without_subtitle">Wallpaper Description. %1$s</string>
+    <!-- Label for a button to close a dialog or pane. [CHAR_LIMIT=20] -->
+    <string name="close">Close</string>
+    <!-- State description for when an option is selected. [CHAR LIMIT=none] -->
+    <string name="selected_state_description">Selected</string>
     <!-- Label for the 'Customize' tab of view pager in wallpaper preview activity.
          [CHAR_LIMIT=25] -->
     <string name="tab_customize">Customize</string>
@@ -588,6 +601,13 @@
     <string name="wallpapers">Wallpapers</string>
 
     <!--
+    Label for the button to expand the promotional carousel showing the new picker features.
+
+    [CHAR LIMIT=128].
+    -->
+    <string name="featured">Featured</string>
+
+    <!--
      Accessibility label for recent wallpaper collection items
 
     [CHAR LIMIT=128].
@@ -608,6 +628,13 @@
     [CHAR LIMIT=128].
     -->
     <string name="small_preview_tooltip">Tap to edit your photo</string>
+
+    <!--
+     Tooltip label that appears over the wallpaper preview in desktop streamline mode.
+
+    [CHAR LIMIT=128].
+    -->
+    <string name="desktop_preview_tooltip">Select to edit</string>
 
     <!--
      Tooltip label that appears over the full wallpaper preview, where a user can adjust the

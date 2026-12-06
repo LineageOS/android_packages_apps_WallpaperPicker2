@@ -19,11 +19,13 @@ package com.android.wallpaper.picker.customization.ui.binder
 import android.content.Intent
 import android.view.View
 import android.widget.LinearLayout
+import androidx.activity.result.ActivityResultLauncher
 import androidx.core.view.isInvisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.android.customization.picker.icon.shared.model.IconStyle
 import com.android.customization.picker.icon.ui.util.IconStyleViewUtil
 import com.android.wallpaper.R
 import com.android.wallpaper.config.BaseFlags
@@ -47,6 +49,11 @@ import com.android.wallpaper.util.CuratedPhotosTimeUtil
 import kotlinx.coroutines.launch
 
 object CustomizationPickerBinder2 {
+
+    interface CustomizationPickerBinding {
+        fun onDestroy()
+    }
+
     /**
      * @return Callback for the [CustomizationPickerActivity] to set
      *   [CustomizationPickerViewModel2]'s screen state to null, which infers to the main screen. We
@@ -62,6 +69,7 @@ object CustomizationPickerBinder2 {
         colorUpdateViewModel: ColorUpdateViewModel,
         customizationOptionsBinder: CustomizationOptionsBinder,
         lifecycleOwner: LifecycleOwner,
+        expandPrimaryHeader: () -> Unit,
         navigateToPrimary: () -> Unit,
         navigateToSecondary: (option: CustomizationOption) -> Unit,
         navigateToWallpaperCategoriesScreen: (screen: Screen) -> Unit,
@@ -71,16 +79,22 @@ object CustomizationPickerBinder2 {
         navigateToPreviewScreen:
             ((wallpaperModel: WallpaperModel, setWallpaperEntryPoint: Int) -> Unit)?,
         navigateToPackThemeActivity: (Intent) -> Unit,
+        navigateToIntent: ((wallpaperModel: WallpaperModel, setWallpaperEntryPoint: Int) -> Unit),
         navigateToScreenSaverSettingsActivity: () -> Unit,
         navigateToWallpaperCollectionScreen:
             ((categoryModel: CategoryModel, categoryType: CategoryType) -> Unit)?,
-        navigateToExtendedWallpaperEffects: (() -> Unit)?,
+        navigateToExtendedWallpaperEffects:
+            ((defaultSelectedEffect: String?, setWallpaperEntryPoint: Int) -> Unit)?,
+        navigateToIconStyle: (iconStyle: IconStyle) -> Unit,
+        navigateToClockEditor: (intent: Intent) -> Unit,
+        clockEditorlauncher: ActivityResultLauncher<Intent>?,
+        quickAffordancePickerLauncher: ActivityResultLauncher<Intent>? = null,
         packThemeSuggestedChip: PackThemeSuggestedChip?,
         packThemeSuggestedEntryBinder: PackThemeSuggestedEntryBinder,
         curatedPhotosTimeUtil: CuratedPhotosTimeUtil,
         userEventLogger: UserEventLogger,
         iconStyleViewUtil: IconStyleViewUtil,
-    ) {
+    ): CustomizationPickerBinding {
         val lockCustomizationOptionContainer: LinearLayout =
             view.requireViewById(R.id.lock_customization_option_container)
         val homeCustomizationOptionContainer: LinearLayout =
@@ -152,29 +166,44 @@ object CustomizationPickerBinder2 {
             viewModel = viewModel,
             colorUpdateViewModel = colorUpdateViewModel,
             lifecycleOwner = lifecycleOwner,
+            expandPrimaryHeader = expandPrimaryHeader,
             navigateToWallpaperCategoriesScreen = navigateToWallpaperCategoriesScreen,
             navigateToPreviewScreen = navigateToPreviewScreen,
             navigateToWallpaperCollectionScreen = navigateToWallpaperCollectionScreen,
             navigateToExtendedWallpaperEffects = navigateToExtendedWallpaperEffects,
+            navigateToPackThemeActivity = navigateToPackThemeActivity,
+            navigateToIntent = navigateToIntent,
+            navigateToIconStyle = navigateToIconStyle,
+            navigateToClockEditor = navigateToClockEditor,
             curatedPhotosTimeUtil = curatedPhotosTimeUtil,
             userEventLogger = userEventLogger,
         )
 
-        customizationOptionsBinder.bind(
-            customizationOptionsData,
-            view,
-            lockScreenCustomizationOptionEntries,
-            homeScreenCustomizationOptionEntries,
-            customizationOptionFloatingSheetViewMap,
-            viewModel,
-            colorUpdateViewModel,
-            lifecycleOwner,
-            navigateToMoreLockScreenSettingsActivity,
-            navigateToColorContrastSettingsActivity,
-            navigateToLockScreenNotificationsSettingsActivity,
-            navigateToPackThemeActivity,
-            navigateToScreenSaverSettingsActivity,
-            iconStyleViewUtil,
-        )
+        val customizationOptionsBinding =
+            customizationOptionsBinder.bind(
+                customizationOptionsData,
+                view,
+                lockScreenCustomizationOptionEntries,
+                homeScreenCustomizationOptionEntries,
+                customizationOptionFloatingSheetViewMap,
+                viewModel,
+                colorUpdateViewModel,
+                lifecycleOwner,
+                navigateToWallpaperCategoriesScreen,
+                navigateToMoreLockScreenSettingsActivity,
+                navigateToColorContrastSettingsActivity,
+                navigateToLockScreenNotificationsSettingsActivity,
+                navigateToPackThemeActivity,
+                navigateToScreenSaverSettingsActivity,
+                iconStyleViewUtil,
+                clockEditorlauncher,
+                quickAffordancePickerLauncher,
+            )
+
+        return object : CustomizationPickerBinding {
+            override fun onDestroy() {
+                customizationOptionsBinding.onDestroy()
+            }
+        }
     }
 }

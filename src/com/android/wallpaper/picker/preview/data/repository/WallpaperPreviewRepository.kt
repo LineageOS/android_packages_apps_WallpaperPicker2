@@ -37,8 +37,17 @@ constructor(private val preferences: WallpaperPreferences) {
         _wallpaperModel.value = wallpaperModel
     }
 
+    /** Enforce the flow to re-emit the current wallpaper model. */
+    fun reEmitWallpaperModel() {
+        val current = _wallpaperModel.value
+        if (current != null) {
+            _wallpaperModel.value = null
+            _wallpaperModel.value = current
+        }
+    }
+
     private val _hasSmallPreviewTooltipBeenShown: MutableStateFlow<Boolean> =
-        MutableStateFlow(preferences.getHasFullPreviewTooltipBeenShown())
+        MutableStateFlow(preferences.getHasSmallPreviewTooltipBeenShown())
     val hasSmallPreviewTooltipBeenShown: StateFlow<Boolean> =
         _hasSmallPreviewTooltipBeenShown.asStateFlow()
 

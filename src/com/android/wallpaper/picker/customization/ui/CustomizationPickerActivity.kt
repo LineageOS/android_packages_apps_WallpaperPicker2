@@ -17,13 +17,16 @@
 package com.android.wallpaper.picker.customization.ui
 
 import android.annotation.TargetApi
+import android.app.ActivityManager
 import android.app.ComponentCaller
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.PerfettoCategories
 import android.util.Log
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -31,13 +34,16 @@ import androidx.fragment.app.FragmentManager
 import com.android.customization.picker.clock.ui.view.ClockViewFactory
 import com.android.wallpaper.R
 import com.android.wallpaper.config.BaseFlags
+import com.android.wallpaper.model.Screen
 import com.android.wallpaper.module.DailyLoggingAlarmScheduler
 import com.android.wallpaper.module.MultiPanesChecker
 import com.android.wallpaper.module.logging.UserEventLogger
 import com.android.wallpaper.picker.AppbarFragment
+import com.android.wallpaper.picker.category.ui.view.CategoriesFragment
 import com.android.wallpaper.picker.category.ui.viewmodel.CategoriesViewModel
 import com.android.wallpaper.picker.common.preview.data.repository.PersistentWallpaperModelRepository
 import com.android.wallpaper.picker.common.preview.ui.binder.WorkspaceCallbackBinder
+import com.android.wallpaper.picker.compose.ComposeTracingStartable
 import com.android.wallpaper.picker.customization.ui.binder.ColorUpdateBinder
 import com.android.wallpaper.picker.customization.ui.binder.ToolbarBinder
 import com.android.wallpaper.picker.customization.ui.util.CustomizationOptionViewUtil
@@ -49,8 +55,10 @@ import com.android.wallpaper.picker.di.modules.MainDispatcher
 import com.android.wallpaper.util.ActivityUtils
 import com.android.wallpaper.util.DisplayUtils
 import com.android.wallpaper.util.LaunchSourceUtils.WALLPAPER_LAUNCH_SOURCE
+import com.android.wallpaper.util.WallpaperAnalysisHelper
 import com.android.wallpaper.util.converter.WallpaperModelFactory
 import com.android.wallpaper.util.wallpaperconnection.WallpaperConnectionUtils
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -67,6 +75,7 @@ class CustomizationPickerActivity :
         fun onEnterAnimationCompleteAfterActivityCreated()
     }
 
+    @Inject lateinit var composeTracingStartable: ComposeTracingStartable
     @Inject lateinit var multiPanesChecker: MultiPanesChecker
     @Inject lateinit var customizationOptionViewUtil: CustomizationOptionViewUtil
     @Inject lateinit var workspaceCallbackBinder: WorkspaceCallbackBinder
@@ -80,6 +89,7 @@ class CustomizationPickerActivity :
     @Inject lateinit var colorUpdateViewModel: ColorUpdateViewModel
     @Inject lateinit var clockViewFactory: ClockViewFactory
     @Inject lateinit var logger: UserEventLogger
+    @Inject lateinit var wallpaperAnalysisHelper: Lazy<WallpaperAnalysisHelper>
 
     private var configuration: Configuration? = null
     private val categoriesViewModel: CategoriesViewModel by viewModels()
@@ -87,6 +97,10 @@ class CustomizationPickerActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // enable tracing
+        PerfettoCategories.registerCategories()
+        composeTracingStartable.start()
 
         DailyLoggingAlarmScheduler.setAlarm(applicationContext)
 
@@ -133,6 +147,10 @@ class CustomizationPickerActivity :
         ColorUpdateBinder.bind(
             setColor = { color ->
                 requireViewById<FrameLayout>(R.id.fragment_container).setBackgroundColor(color)
+                // Updates the app header's color.
+                setTaskDescription(
+                    ActivityManager.TaskDescription.Builder().setBackgroundColor(color).build()
+                )
             },
             color = colorUpdateViewModel.colorSurfaceContainer,
             shouldAnimate = {
@@ -144,30 +162,46 @@ class CustomizationPickerActivity :
 
         val fragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
         if (fragment == null) {
-            supportFragmentManager
-                .beginTransaction()
-                .add(
-                    R.id.fragment_container, // containerViewId
-                    CustomizationPickerFragment().apply {
-                        arguments =
-                            Bundle().apply {
-                                putString(
-                                    KEY_DESTINATION,
-                                    intent.extras?.getString(KEY_DESTINATION),
-                                )
-                                putString(
-                                    KEY_SHORTCUT_SLOT_ID,
-                                    intent.extras?.getString(KEY_SHORTCUT_SLOT_ID),
-                                )
-                                putString(
-                                    WALLPAPER_LAUNCH_SOURCE,
-                                    intent.extras?.getString(WALLPAPER_LAUNCH_SOURCE),
-                                )
-                            }
-                    }, // fragment
-                    CUSTOMIZATION_PICKER_FRAGMENT_TAG, // tag
-                )
-                .commit()
+            val destination = intent.extras?.getString(KEY_DESTINATION)
+            val isDesktopStreamlineEnabled =
+                BaseFlags.get(baseContext).isDesktopStreamlineEnabled() &&
+                    BaseFlags.get(baseContext).shouldShowDesktopUi(baseContext)
+            val wallpaperLaunchSource = intent.extras?.getString(WALLPAPER_LAUNCH_SOURCE) ?: ""
+            val args =
+                Bundle().apply {
+                    putString(KEY_SHORTCUT_SLOT_ID, intent.extras?.getString(KEY_SHORTCUT_SLOT_ID))
+                    putString(WALLPAPER_LAUNCH_SOURCE, wallpaperLaunchSource)
+                }
+
+            if (isDesktopStreamlineEnabled && destination == DESTINATION_WALLPAPER_CATEGORIES) {
+                // Direct Routing for Desktop: Route to wallpaper categories but pre-populate the
+                // backstack with the main Home screen so that pressing 'Back' takes them Home
+                // instead of closing the activity.
+                val homeFragment = CustomizationPickerFragment().apply { arguments = args }
+                val categoriesFragment =
+                    CategoriesFragment.newInstance(Screen.HOME_SCREEN, wallpaperLaunchSource)
+
+                supportFragmentManager
+                    .beginTransaction()
+                    .add(R.id.fragment_container, homeFragment, CUSTOMIZATION_PICKER_FRAGMENT_TAG)
+                    .commit()
+
+                supportFragmentManager
+                    .beginTransaction()
+                    .replace(R.id.fragment_container, categoriesFragment)
+                    .addToBackStack(null)
+                    .commit()
+            } else {
+                // Standard Routing: Load the main Home screen (passing down the destination if one
+                // was specified)
+                args.putString(KEY_DESTINATION, destination)
+                val homeFragment = CustomizationPickerFragment().apply { arguments = args }
+
+                supportFragmentManager
+                    .beginTransaction()
+                    .add(R.id.fragment_container, homeFragment, CUSTOMIZATION_PICKER_FRAGMENT_TAG)
+                    .commit()
+            }
         }
     }
 
@@ -183,6 +217,20 @@ class CustomizationPickerActivity :
                 supportFragmentManager.findFragmentById(R.id.fragment_container)
                     as? CustomizationPickerFragment
             fragment?.onEnterAnimationCompleteAfterActivityCreated()
+
+            if (intent?.getBooleanExtra(SHOW_WALLPAPER_APPLIED_TOAST, false) == true) {
+                applicationContext?.let {
+                    Toast.makeText(
+                            it,
+                            R.string.wallpaper_set_successfully_message,
+                            Toast.LENGTH_SHORT,
+                        )
+                        .show()
+                }
+                // Clear the extra so it doesn't fire again if the activity is re-entered
+                intent.removeExtra(SHOW_WALLPAPER_APPLIED_TOAST)
+            }
+
             isInitialCreation = false
         }
     }
@@ -231,6 +279,9 @@ class CustomizationPickerActivity :
                             CUSTOMIZATION_PICKER_FRAGMENT_TAG,
                         )
                         .commitNow()
+                    colorUpdateViewModel.setPreviewEnabled(
+                        !displayUtils.isLargeScreenOrUnfoldedDisplay(this)
+                    )
                 }
             }
         }
@@ -269,9 +320,12 @@ class CustomizationPickerActivity :
     }
 
     companion object {
+        const val DESTINATION_WALLPAPER_CATEGORIES = "wallpaper_categories"
         const val CUSTOMIZATION_PICKER_FRAGMENT_TAG = "customization_picker_fragment"
+        const val SHOW_WALLPAPER_APPLIED_TOAST = "show_wallpaper_applied_toast"
         const val PREVIEW_LIVE_WALLPAPER_REQUEST_CODE = 4
         const val VIEW_ONLY_PREVIEW_WALLPAPER_REQUEST_CODE = 2
         const val PREVIEW_WALLPAPER_REQUEST_CODE = 1
+        const val CUSTOMIZATION_PICKER_ACTIVITY_TASK_ID = "customization_picker_activity_task_id"
     }
 }

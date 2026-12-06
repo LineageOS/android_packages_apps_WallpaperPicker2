@@ -74,6 +74,8 @@ interface UserEventLogger {
     /** Log when curated photos are fetched in carousel */
     fun logCuratedPhotosFetched(timeElapsedMillis: Long, status: Status)
 
+    fun logPromoCarouselTileClick(featureId: String)
+
     /** Map a [CustomizationOption] to a picker screen. */
     @CustomizationPickerScreen
     fun transformCustomizationOptionToScreenForLogging(
@@ -141,6 +143,7 @@ interface UserEventLogger {
         StyleEnums.SET_WALLPAPER_ENTRY_POINT_RESTORE,
         StyleEnums.SET_WALLPAPER_ENTRY_POINT_WALLPAPER_PREVIEW_SUGGESTED_PHOTOS_HOME_SCREEN,
         StyleEnums.SET_WALLPAPER_ENTRY_POINT_WALLPAPER_PREVIEW_SUGGESTED_PHOTOS_CATEGORY_SCREEN,
+        StyleEnums.SET_WALLPAPER_ENTRY_POINT_PROMO_CAROUSEL,
     )
     @Retention(AnnotationRetention.SOURCE)
     annotation class SetWallpaperEntryPoint

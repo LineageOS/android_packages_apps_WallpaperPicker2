@@ -16,12 +16,9 @@
 
 package com.android.wallpaper.picker.customization.ui.binder
 
-import android.view.View
-import android.widget.FrameLayout
-import android.widget.LinearLayout
+import android.content.res.ColorStateList
 import android.widget.Toolbar
-import androidx.appcompat.content.res.AppCompatResources
-import androidx.core.graphics.drawable.DrawableCompat
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -29,6 +26,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.android.wallpaper.R
 import com.android.wallpaper.picker.customization.ui.viewmodel.ColorUpdateViewModel
 import com.android.wallpaper.picker.customization.ui.viewmodel.CustomizationOptionsViewModel
+import com.google.android.material.button.MaterialButton
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.launch
@@ -37,16 +35,14 @@ import kotlinx.coroutines.launch
 class DefaultToolbarBinder @Inject constructor() : ToolbarBinder {
 
     override fun bind(
-        toolbarContainer: LinearLayout,
+        toolbarContainer: ConstraintLayout,
         viewModel: CustomizationOptionsViewModel,
         colorUpdateViewModel: ColorUpdateViewModel,
         lifecycleOwner: LifecycleOwner,
         onNavBack: () -> Unit,
     ) {
-        val appContext = toolbarContainer.context.applicationContext
         val toolbar: Toolbar = toolbarContainer.requireViewById(R.id.toolbar)
-        val navButton: FrameLayout = toolbarContainer.requireViewById(R.id.nav_button)
-        val navButtonIcon = navButton.requireViewById<View>(R.id.nav_button_icon)
+        val navButton: MaterialButton = toolbarContainer.requireViewById(R.id.nav_button)
 
         navButton.setOnClickListener { onNavBack.invoke() }
 
@@ -58,18 +54,14 @@ class DefaultToolbarBinder @Inject constructor() : ToolbarBinder {
         )
 
         ColorUpdateBinder.bind(
-            setColor = { color ->
-                DrawableCompat.setTint(DrawableCompat.wrap(navButtonIcon.background), color)
-            },
+            setColor = { color -> navButton.backgroundTintList = ColorStateList.valueOf(color) },
             color = colorUpdateViewModel.colorSurfaceContainerHighest,
             shouldAnimate = { true },
             lifecycleOwner = lifecycleOwner,
         )
 
         ColorUpdateBinder.bind(
-            setColor = { color ->
-                DrawableCompat.setTint(DrawableCompat.wrap(navButtonIcon.foreground), color)
-            },
+            setColor = { color -> navButton.iconTint = ColorStateList.valueOf(color) },
             color = colorUpdateViewModel.colorOnSurfaceVariant,
             shouldAnimate = { true },
             lifecycleOwner = lifecycleOwner,
@@ -79,15 +71,15 @@ class DefaultToolbarBinder @Inject constructor() : ToolbarBinder {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     viewModel.selectedOption.collect {
-                        if (it == null) {
-                            navButtonIcon.foreground =
-                                AppCompatResources.getDrawable(
-                                    appContext,
-                                    R.drawable.ic_arrow_back_24dp,
-                                )
-                        } else {
-                            navButtonIcon.foreground =
-                                AppCompatResources.getDrawable(appContext, R.drawable.ic_close_24dp)
+                        navButton.apply {
+                            if (it == null) {
+                                setIconResource(R.drawable.ic_arrow_back_24dp)
+                                contentDescription =
+                                    context.getString(R.string.bottom_action_bar_back)
+                            } else {
+                                navButton.setIconResource(R.drawable.ic_close_24dp)
+                                contentDescription = context.getString(R.string.close)
+                            }
                         }
                     }
                 }

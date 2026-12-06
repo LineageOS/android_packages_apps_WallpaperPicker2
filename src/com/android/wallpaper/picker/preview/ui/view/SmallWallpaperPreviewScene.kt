@@ -17,11 +17,14 @@
 package com.android.wallpaper.picker.preview.ui.view
 
 import android.content.Intent
+import android.graphics.drawable.Drawable
 import android.view.SurfaceView
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.result.ActivityResultLauncher
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +35,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -51,26 +55,39 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.findNavController
+import androidx.navigation.fragment.findNavController
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.MutableSceneTransitionLayoutState
+import com.android.systemui.shared.Flags
 import com.android.wallpaper.R
+import com.android.wallpaper.model.Screen
 import com.android.wallpaper.model.Screen.HOME_SCREEN
 import com.android.wallpaper.model.Screen.LOCK_SCREEN
+import com.android.wallpaper.model.wallpaper.DeviceDisplayType
 import com.android.wallpaper.module.logging.UserEventLogger
-import com.android.wallpaper.picker.preview.ui.fragment.WallpaperPreviewFragment
+import com.android.wallpaper.picker.preview.shared.model.PreviewConfigModel
 import com.android.wallpaper.picker.preview.ui.fragment.WallpaperPreviewFragment.Elements
 import com.android.wallpaper.picker.preview.ui.fragment.WallpaperPreviewFragment.Scenes
 import com.android.wallpaper.picker.preview.ui.view.previewpager.FoldablePreviewPager
@@ -86,13 +103,16 @@ import com.android.wallpaper.picker.preview.ui.viewmodel.DeleteConfirmationDialo
 import com.android.wallpaper.picker.preview.ui.viewmodel.PreviewActionsViewModel
 import com.android.wallpaper.picker.preview.ui.viewmodel.WallpaperPreviewViewModel
 import com.android.wallpaper.picker.preview.ui.viewmodel.WallpaperPreviewViewModel.DisplaySizes
+import com.android.wallpaper.picker.preview.ui.viewmodel.WallpaperPreviewViewModel.PreviewTarget
 import com.android.wallpaper.picker.preview.ui.viewmodel.floatingSheet.PreviewFloatingSheetViewModel
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * [SmallWallpaperPreviewScene] is one scene in [WallpaperPreviewFragment]'s SceneTransitionLayout.
- * It is bound to the [WallpaperPreviewFragment] and is not expected to be used somewhere else.
+ * It is bound to the [WallpaperPreviewFragment] and accepts a parameterized toolbar action slot.
  */
 @Composable
 fun ContentScope.SmallWallpaperPreviewScene(
@@ -109,9 +129,14 @@ fun ContentScope.SmallWallpaperPreviewScene(
     onFinishActivity: () -> Unit,
     onNavigateToEditScreen: (Intent) -> Unit,
     onStartShareActivity: (Intent) -> Unit,
-    extendedWallpaperEffectActivityLauncher: ActivityResultLauncher<Intent>,
+    editorActivityLauncher: ActivityResultLauncher<Intent>,
+    topBarActionButton: @Composable (Modifier) -> Unit = { modifier ->
+        NextButton(viewModel, sceneState, modifier)
+    },
 ) {
     val coroutineScope: CoroutineScope = rememberCoroutineScope()
+    val view = LocalView.current
+    val navController = remember(view) { view.findNavController() }
     val systemBarPadding: PaddingValues = WindowInsets.systemBars.asPaddingValues()
 
     // Sync view model's smallPreviewSelectedTab with the pager state
@@ -126,8 +151,10 @@ fun ContentScope.SmallWallpaperPreviewScene(
     /** [EFFECTS] */
     val isEffectsButtonVisible: Boolean by
         actionsViewModel.isEffectsVisible.collectAsStateWithLifecycle(false)
-    val onEffectsButtonClicked: ((ActivityResultLauncher<Intent>) -> Unit)? by
-        actionsViewModel.onEffectsClicked.collectAsStateWithLifecycle(null)
+    val onEffectsButtonClicked: (() -> Unit)? by
+        actionsViewModel.onEffectsClicked2.collectAsStateWithLifecycle(null)
+    val isExtendedEffectButtonVisible: Boolean by
+        actionsViewModel.isExtendedEffectVisible.collectAsStateWithLifecycle(false)
     /** [INFORMATION] */
     val isInformationButtonVisible: Boolean by
         actionsViewModel.isInformationVisible.collectAsStateWithLifecycle(false)
@@ -160,15 +187,27 @@ fun ContentScope.SmallWallpaperPreviewScene(
     val deleteConfirmationDialogViewModel: DeleteConfirmationDialogViewModel? by
         actionsViewModel.deleteConfirmationDialogViewModel.collectAsStateWithLifecycle(null)
     val isDeleting: Boolean by actionsViewModel.isDeleting.collectAsStateWithLifecycle(false)
+    val previewConfig: PreviewConfigModel? by
+        actionsViewModel.previewConfig.collectAsStateWithLifecycle(null)
+
+    val isApplyWallpaperProgressDialogVisible: Boolean by
+        viewModel.isSetWallpaperProgressBarVisible.collectAsStateWithLifecycle(false)
+
+    fun resetPreviewReady() {
+        Screen.entries.forEach { screen ->
+            DeviceDisplayType.entries.forEach { deviceDisplayType ->
+                viewModel.setPreviewReady2(PreviewTarget(screen, deviceDisplayType), false)
+            }
+        }
+    }
 
     Column {
         // Status bar space to avoid the top toolbar overlapping with the status bar.
         Spacer(modifier = Modifier.height(systemBarPadding.calculateTopPadding()))
 
         SmallPreviewTopToolbar(
-            viewModel = viewModel,
+            topBarActionButton = topBarActionButton,
             modifier = Modifier.element(Elements.SmallPreviewTopToolbar),
-            sceneState = sceneState,
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -201,71 +240,124 @@ fun ContentScope.SmallWallpaperPreviewScene(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
-            modifier =
-                Modifier.element(Elements.SmallPreviewBottomActionBar)
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (isEffectsButtonVisible) {
-                ActionButtonWithLabel(
-                    iconDrawableRes = R.drawable.ic_effect,
-                    labelRes = R.string.tab_effects,
-                    onClick = {
-                        onEffectsButtonClicked?.invoke(extendedWallpaperEffectActivityLauncher)
-                    },
-                )
-            }
+        Box(modifier = Modifier.element(Elements.BottomFloatingSheetContainer)) {
+            Row(
+                modifier =
+                    Modifier.element(Elements.SmallPreviewBottomActionBar)
+                        .fillMaxWidth()
+                        .padding(top = 12.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!isEditButtonVisible) {
+                    if (isEffectsButtonVisible) {
+                        ActionButtonWithLabel(
+                            iconDrawableRes = R.drawable.ic_effect,
+                            labelRes = R.string.tab_effects,
+                            onClick = { onEffectsButtonClicked?.invoke() },
+                        )
+                    } else if (isExtendedEffectButtonVisible) {
+                        ActionButtonWithLabel(
+                            iconDrawableRes = R.drawable.ic_effect,
+                            labelRes = R.string.tab_effects,
+                            onClick = {
+                                resetPreviewReady()
+                                coroutineScope.launch {
+                                    // Give a short delay to make sure the previews are properly
+                                    // shaded before the fragment transition.
+                                    delay(100.milliseconds)
+                                    navController.navigate(
+                                        R.id
+                                            .action_wallpaperPreviewFragment_to_effectsEditPreviewFragment
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
 
-            if (isInformationButtonVisible) {
-                ActionButton(
-                    iconDrawableRes = R.drawable.ic_info_filled,
-                    contentDescriptionRes = R.string.tab_info,
-                    onClick = { onInformationClicked?.invoke() },
-                )
-            }
+                if (isInformationButtonVisible) {
+                    ActionButton(
+                        iconDrawableRes = R.drawable.ic_info_filled,
+                        contentDescriptionRes = R.string.tab_info,
+                        onClick = { onInformationClicked?.invoke() },
+                    )
+                }
 
-            if (isDownloadButtonVisible) {
-                ActionButton(
-                    iconDrawableRes = R.drawable.ic_file_download_filled,
-                    contentDescriptionRes = R.string.bottom_action_bar_download,
-                    onClick = { onDownloadButtonClicked?.invoke() },
-                    showProgress = isDownloading,
-                )
-            }
+                if (isDownloadButtonVisible) {
+                    ActionButton(
+                        iconDrawableRes = R.drawable.ic_file_download_filled,
+                        contentDescriptionRes = R.string.bottom_action_bar_download,
+                        onClick = { onDownloadButtonClicked?.invoke() },
+                        showProgress = isDownloading,
+                    )
+                }
 
-            if (isEditButtonVisible) {
-                ActionButton(
-                    iconDrawableRes = R.drawable.ic_edit_filled,
-                    contentDescriptionRes = R.string.edit_live_wallpaper,
-                    onClick = { editButtonIntent?.let { onNavigateToEditScreen.invoke(it) } },
-                )
-            }
+                if (isEditButtonVisible) {
+                    if (Flags.photoShuffleFlag() && previewConfig?.effects != null) {
+                        previewConfig?.effects?.let { option ->
+                            ActionButtonWithLabel(
+                                drawable = option.drawable,
+                                label = option.label,
+                                onClick = {
+                                    editButtonIntent?.let { onNavigateToEditScreen.invoke(it) }
+                                },
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                    } else {
+                        ActionButton(
+                            iconDrawableRes = R.drawable.ic_edit_filled,
+                            contentDescriptionRes = R.string.edit_live_wallpaper,
+                            onClick = {
+                                editButtonIntent?.let { onNavigateToEditScreen.invoke(it) }
+                            },
+                        )
+                    }
+                }
 
-            if (isCustomizeVisible) {
-                ActionButton(
-                    iconDrawableRes = R.drawable.ic_tune_filled,
-                    contentDescriptionRes = R.string.tab_customize,
-                    onClick = { onCustomizeClicked?.invoke() },
-                )
-            }
+                if (isCustomizeVisible) {
+                    ActionButton(
+                        iconDrawableRes = R.drawable.ic_tune_filled,
+                        contentDescriptionRes = R.string.tab_customize,
+                        onClick = { onCustomizeClicked?.invoke() },
+                    )
+                }
 
-            if (isShareButtonVisible) {
-                ActionButton(
-                    iconDrawableRes = R.drawable.ic_share_filled,
-                    contentDescriptionRes = R.string.tab_share,
-                    onClick = { shareButtonIntent?.let { onStartShareActivity.invoke(it) } },
-                )
-            }
+                if (isShareButtonVisible) {
+                    ActionButton(
+                        iconDrawableRes = R.drawable.ic_share_filled,
+                        contentDescriptionRes = R.string.tab_share,
+                        onClick = { shareButtonIntent?.let { onStartShareActivity.invoke(it) } },
+                    )
+                }
 
-            if (isDeleteButtonVisible) {
-                ActionButton(
-                    iconDrawableRes = R.drawable.ic_delete_filled,
-                    contentDescriptionRes = R.string.delete_live_wallpaper,
-                    onClick = { onDeleteButtonClicked?.invoke() },
-                )
+                if (isDeleteButtonVisible) {
+                    ActionButton(
+                        iconDrawableRes = R.drawable.ic_delete_filled,
+                        contentDescriptionRes = R.string.delete_live_wallpaper,
+                        onClick = { onDeleteButtonClicked?.invoke() },
+                        modifier =
+                            Modifier.semantics { testTagsAsResourceId = true }
+                                .testTag(DELETE_BUTTON_TEST_RES_ID),
+                    )
+                }
+
+                if (Flags.photoShuffleFlag()) {
+                    previewConfig?.option?.let {
+                        ActionButtonWithLabel(
+                            drawable = it.drawable,
+                            label = it.label,
+                            onClick = {
+                                sceneState.setTargetScene(
+                                    Scenes.ConfigurePreview,
+                                    animationScope = coroutineScope,
+                                )
+                            },
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
             }
         }
 
@@ -276,6 +368,7 @@ fun ContentScope.SmallWallpaperPreviewScene(
             PreviewBottomSheet(
                 previewFloatingSheetViewModel = it,
                 logger = logger,
+                isDesktopUi = viewModel.isDesktopUi,
                 onBottomSheetCollapsed = {
                     viewModel.previewActionsViewModel.onFloatingSheetCollapsed()
                 },
@@ -325,22 +418,21 @@ fun ContentScope.SmallWallpaperPreviewScene(
                 },
             )
         }
+
+        if (isApplyWallpaperProgressDialogVisible) {
+            Dialog(onDismissRequest = { /* Prevent dismissal */ }) {
+                ApplyWallpaperProgressDialog()
+            }
+        }
     }
 }
 
 @Composable
 private fun SmallPreviewTopToolbar(
-    viewModel: WallpaperPreviewViewModel,
-    sceneState: MutableSceneTransitionLayoutState,
+    topBarActionButton: @Composable (Modifier) -> Unit,
     modifier: Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val coroutineScope = rememberCoroutineScope()
-
-    val isNextButtonVisible: Boolean by
-        viewModel.isSetWallpaperButtonVisible.collectAsStateWithLifecycle(false)
-    val onNextButtonClicked: (() -> Unit)? by
-        viewModel.onNextButtonClicked.collectAsStateWithLifecycle(null)
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     Row(
         modifier = modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 24.dp),
@@ -367,39 +459,55 @@ private fun SmallPreviewTopToolbar(
 
         Spacer(modifier = Modifier.width(12.dp))
 
+        val title = stringResource(R.string.preview)
         Text(
-            modifier = Modifier.weight(1f),
-            text = stringResource(R.string.preview),
+            modifier =
+                Modifier.weight(1f).semantics {
+                    paneTitle = title
+                    heading()
+                },
+            text = title,
             fontSize = 20.sp,
             color = colorScheme.onSurface,
         )
 
-        if (isNextButtonVisible) {
-            Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
-            Box(modifier = Modifier.padding(vertical = 4.dp)) {
-                Button(
-                    modifier =
-                        Modifier.height(40.dp)
-                            .semantics { testTagsAsResourceId = true }
-                            .testTag(NEXT_BUTTON_TEST_RES_ID),
-                    onClick = {
-                        onNextButtonClicked?.invoke()
-                        sceneState.setTargetScene(
-                            Scenes.ApplyWallpaper,
-                            animationScope = coroutineScope,
-                        )
-                    },
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = colorScheme.primary,
-                            contentColor = colorScheme.onPrimary,
-                        ),
-                    shape = RoundedCornerShape(percent = 50),
-                ) {
-                    Text(text = stringResource(R.string.next_page_content_description))
-                }
-            }
+        Box(modifier = Modifier.padding(vertical = 4.dp)) { topBarActionButton(Modifier) }
+    }
+}
+
+@Composable
+private fun NextButton(
+    viewModel: WallpaperPreviewViewModel,
+    sceneState: MutableSceneTransitionLayoutState,
+    modifier: Modifier = Modifier,
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val isNextButtonVisible: Boolean by
+        viewModel.isSetWallpaperButtonVisible.collectAsStateWithLifecycle(false)
+    val onNextButtonClicked: (() -> Unit)? by
+        viewModel.onNextButtonClicked.collectAsStateWithLifecycle(null)
+
+    if (isNextButtonVisible) {
+        Button(
+            modifier =
+                modifier
+                    .heightIn(min = 40.dp)
+                    .semantics { testTagsAsResourceId = true }
+                    .testTag(NEXT_BUTTON_TEST_RES_ID),
+            onClick = {
+                onNextButtonClicked?.invoke()
+                sceneState.setTargetScene(Scenes.ApplyWallpaper, animationScope = coroutineScope)
+            },
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            shape = RoundedCornerShape(percent = 50),
+        ) {
+            Text(text = stringResource(R.string.next_page_content_description))
         }
     }
 }
@@ -461,15 +569,58 @@ private fun ActionButtonWithLabel(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
             Icon(
                 imageVector = ImageVector.vectorResource(iconDrawableRes),
                 contentDescription = null, // Handled by the button label
             )
-            Text(text = stringResource(labelRes))
+            Text(
+                text = stringResource(labelRes),
+                maxLines = 1,
+                modifier = Modifier.weight(1f, fill = false).basicMarquee(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionButtonWithLabel(
+    drawable: Drawable,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme: ColorScheme = MaterialTheme.colorScheme
+
+    Button(
+        modifier = modifier.height(56.dp),
+        onClick = { onClick.invoke() },
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = colorScheme.surfaceContainerHighest,
+                contentColor = colorScheme.primary,
+            ),
+        shape = RoundedCornerShape(percent = 50),
+        contentPadding = PaddingValues(horizontal = 20.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
+            Image(
+                bitmap = drawable.toBitmap().asImageBitmap(),
+                contentDescription = null, // Handled by the button label
+                colorFilter = ColorFilter.tint(colorScheme.primary),
+            )
+            Text(
+                text = label,
+                maxLines = 1,
+                modifier = Modifier.weight(1f, fill = false).basicMarquee(),
+            )
         }
     }
 }
 
 private const val NEXT_BUTTON_TEST_RES_ID = "com.google.android.apps.wallpaper:id/button_next"
+private const val DELETE_BUTTON_TEST_RES_ID = "com.google.android.apps.wallpaper:id/delete_button"

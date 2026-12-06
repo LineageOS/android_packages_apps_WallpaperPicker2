@@ -18,7 +18,6 @@ package com.android.wallpaper.picker.preview.ui.view
 
 import android.view.SurfaceView
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,14 +32,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +51,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
@@ -144,6 +145,10 @@ fun ContentScope.ApplyWallpaperScene(
     val displaySize = displaySizes.single
     val phoneAspectRatio: Float = displaySize.x.toFloat() / displaySize.y.toFloat()
 
+    val subTitle: String? by viewModel.applyWallpaperSubTitle.collectAsStateWithLifecycle(null)
+
+    val disableApplyWallpaperSelectionCheckBox: Boolean by
+        viewModel.disableApplyWallpaperSelectionCheckBox.collectAsStateWithLifecycle(true)
     val isLockScreenChecked: Boolean by
         viewModel.isLockCheckBoxChecked.collectAsStateWithLifecycle(false)
     val onLockScreenCheckChanged: (() -> Unit)? by
@@ -168,23 +173,19 @@ fun ContentScope.ApplyWallpaperScene(
                 )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Box(
+            Column(
                 modifier =
                     Modifier.element(Elements.ApplyWallpaperTitle)
                         .fillMaxWidth()
-                        .then(
-                            if (isDesktopOrFoldable) {
-                                Modifier.padding(24.dp)
-                            } else {
-                                Modifier.padding(
-                                    start = 24.dp,
-                                    top = 80.dp,
-                                    end = 24.dp,
-                                    bottom = 16.dp,
-                                )
-                            }
-                        ),
-                contentAlignment = Alignment.Center,
+                        .padding(
+                            top = if (isDesktopOrFoldable) 24.dp else 80.dp,
+                            bottom = 24.dp,
+                            start = 24.dp,
+                            end = 24.dp,
+                        )
+                        .semantics(mergeDescendants = true) { heading() },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(
                     text = stringResource(R.string.apply_wallpaper_title_text),
@@ -193,6 +194,10 @@ fun ContentScope.ApplyWallpaperScene(
                     color = colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
+
+                subTitle?.let {
+                    Text(text = it, color = colorScheme.onSurface, textAlign = TextAlign.Center)
+                }
             }
 
             Box(
@@ -212,6 +217,8 @@ fun ContentScope.ApplyWallpaperScene(
                         enableNavToFullPreview = false,
                         pagerCheckBoxViewModel =
                             PagerCheckBoxViewModel(
+                                disableApplyWallpaperSelectionCheckBox =
+                                    disableApplyWallpaperSelectionCheckBox,
                                 isLockScreenChecked = isLockScreenChecked,
                                 isHomeScreenChecked = isHomeScreenChecked,
                                 onCheckChanged = { screen ->
@@ -230,7 +237,8 @@ fun ContentScope.ApplyWallpaperScene(
                             contentAlignment = Alignment.CenterEnd,
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxHeight(),
+                                modifier =
+                                    Modifier.fillMaxHeight().semantics { isTraversalGroup = true },
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement =
                                     Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
@@ -242,11 +250,16 @@ fun ContentScope.ApplyWallpaperScene(
                                             .aspectRatio(phoneAspectRatio),
                                 ) {
                                     content {
+                                        val previewTarget = PreviewTarget(LOCK_SCREEN, SINGLE)
+                                        val description = getPreviewDescription(previewTarget)
                                         PreviewScreen(
                                             preview = lockScreenPreview,
                                             viewModel = viewModel,
-                                            previewTarget = PreviewTarget(LOCK_SCREEN, SINGLE),
-                                            modifier = Modifier.fillMaxSize(),
+                                            previewTarget = previewTarget,
+                                            modifier =
+                                                Modifier.fillMaxSize().clearAndSetSemantics {
+                                                    this.contentDescription = description
+                                                },
                                         )
                                     }
                                 }
@@ -254,6 +267,7 @@ fun ContentScope.ApplyWallpaperScene(
                                 LabelCheckbox(
                                     modifier =
                                         Modifier.element(Elements.ApplyWallpaperLockScreenCheckbox),
+                                    enabled = !disableApplyWallpaperSelectionCheckBox,
                                     isChecked = isLockScreenChecked,
                                     onCheckedChange = { onLockScreenCheckChanged?.invoke() },
                                     text = stringResource(R.string.lock_screen_tab),
@@ -269,7 +283,8 @@ fun ContentScope.ApplyWallpaperScene(
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxHeight(),
+                                modifier =
+                                    Modifier.fillMaxHeight().semantics { isTraversalGroup = true },
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement =
                                     Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
@@ -281,11 +296,16 @@ fun ContentScope.ApplyWallpaperScene(
                                             .aspectRatio(phoneAspectRatio),
                                 ) {
                                     content {
+                                        val previewTarget = PreviewTarget(HOME_SCREEN, SINGLE)
+                                        val description = getPreviewDescription(previewTarget)
                                         PreviewScreen(
                                             preview = homeScreenPreview,
                                             viewModel = viewModel,
-                                            previewTarget = PreviewTarget(HOME_SCREEN, SINGLE),
-                                            modifier = Modifier.fillMaxSize(),
+                                            previewTarget = previewTarget,
+                                            modifier =
+                                                Modifier.fillMaxSize().clearAndSetSemantics {
+                                                    this.contentDescription = description
+                                                },
                                         )
                                     }
                                 }
@@ -293,6 +313,7 @@ fun ContentScope.ApplyWallpaperScene(
                                 LabelCheckbox(
                                     modifier =
                                         Modifier.element(Elements.ApplyWallpaperHomeScreenCheckbox),
+                                    enabled = !disableApplyWallpaperSelectionCheckBox,
                                     isChecked = isHomeScreenChecked,
                                     onCheckedChange = { onHomeScreenCheckChanged?.invoke() },
                                     text = stringResource(R.string.home_screen_tab),
@@ -375,6 +396,16 @@ fun ApplyWallpaperButtons(
                     .padding(top = 16.dp, bottom = 8.dp, start = 24.dp, end = 24.dp)
         ) {
             Button(
+                modifier = Modifier.weight(1f).height(56.dp),
+                onClick = onCancelButtonClicked,
+                colors = cancelButtonColors,
+                border = cancelButtonBorder,
+                shape = buttonShape,
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
                 modifier =
                     Modifier.weight(1f)
                         .height(56.dp)
@@ -386,16 +417,6 @@ fun ApplyWallpaperButtons(
                 enabled = isApplyButtonEnabled,
             ) {
                 Text(stringResource(R.string.apply_btn))
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                modifier = Modifier.weight(1f).height(56.dp),
-                onClick = onCancelButtonClicked,
-                colors = cancelButtonColors,
-                border = cancelButtonBorder,
-                shape = buttonShape,
-            ) {
-                Text(stringResource(R.string.cancel))
             }
         }
     } else {
@@ -429,26 +450,6 @@ fun ApplyWallpaperButtons(
                 Text(stringResource(R.string.cancel))
             }
         }
-    }
-}
-
-@Composable
-private fun ApplyWallpaperProgressDialog() {
-    val colorScheme = MaterialTheme.colorScheme
-    val typography = MaterialTheme.typography
-    Row(
-        modifier =
-            Modifier.background(color = colorScheme.surface, shape = RoundedCornerShape(28.dp))
-                .padding(24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircularProgressIndicator(modifier = Modifier.size(32.dp))
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = stringResource(id = R.string.set_wallpaper_progress_message),
-            style = typography.bodyLarge,
-            color = colorScheme.onSurface,
-        )
     }
 }
 

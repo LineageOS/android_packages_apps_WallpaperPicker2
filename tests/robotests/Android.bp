@@ -6,9 +6,12 @@ package {
 android_app {
     name: "WallpaperPicker2Shell",
     defaults: ["WallpaperPicker2_defaults"],
+    srcs: [
+        "src_app/**/*.java",
+        "src_app/**/*.kt",
+    ],
     platform_apis: true,
     static_libs: [
-        "WallpaperPicker2ApplicationLib",
         "WallpaperPicker2RoboLib",
         "WallpaperPicker2TestLib",
         "WallpaperPicker2TestModule",
@@ -33,6 +36,11 @@ android_robolectric_test {
         "flag-junit",
         "hilt_android_testing",
         "platform-test-annotations",
+        // DO NOT reorder these two mockito targets because that causes errors
+        "mockito-robolectric-prebuilt",
+        "mockito-kotlin2",
+        "androidx.compose.runtime_runtime",
+        "androidx.compose.ui_ui-test-junit4",
     ],
 
     libs: [

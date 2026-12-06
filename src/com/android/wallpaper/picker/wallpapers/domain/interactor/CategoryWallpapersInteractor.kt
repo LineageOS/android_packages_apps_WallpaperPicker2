@@ -16,6 +16,7 @@
 
 package com.android.wallpaper.picker.wallpapers.domain.interactor
 
+import com.android.wallpaper.picker.customization.shared.model.WallpaperDestination
 import com.android.wallpaper.picker.data.WallpaperModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,4 +60,13 @@ interface CategoryWallpapersInteractor {
 
     /** This starts the wallpaper rotation process for the current category */
     suspend fun startRotation(networkPreference: Int)
+
+    /** Returns a flow of the selected wallpaper ID for the given destination. */
+    fun selectedWallpaperId(destination: WallpaperDestination): Flow<String>
+
+    /**
+     * Sets the wallpaper directly (streamlined flow, bypasses preview). Decodes the asset and sets
+     * it to BOTH destinations. Returns true if successful.
+     */
+    suspend fun setWallpaperDirectly(wallpaperModel: WallpaperModel): Boolean
 }

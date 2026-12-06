@@ -33,7 +33,7 @@
     <string name="choose_a_wallpaper_section_title" msgid="1009823506890453891">"Escolha uma imagem de fundo"</string>
     <string name="choose_a_curated_photo_section_title" msgid="7360675459203465887">"Fotos sugeridas"</string>
     <string name="creative_wallpaper_title" msgid="3581650238648981372">"Criar imagem de fundo"</string>
-    <string name="wallpaper_studio_title" msgid="4521517442580329214">"Wallpaper Studio"</string>
+    <string name="wallpaper_studio_title" msgid="4521517442580329214">"Estúdio de imagens de fundo"</string>
     <string name="home_screen_message" msgid="106444102822522813">"Ecrã principal"</string>
     <string name="lock_screen_message" msgid="1534506081955058013">"Ecrã de bloqueio"</string>
     <string name="home_and_lock_short_label" msgid="2937922943541927983">"Ecrã principal e de bloqueio"</string>
@@ -47,7 +47,8 @@
     <string name="permission_needed_allow_access_button_label" msgid="1943133660612924306">"Permitir acesso"</string>
     <string name="no_backup_image_wallpaper_description" msgid="8303268619408738057">"Serviço de imagem de fundo dinâmica para rotatividade de imagens de fundo"</string>
     <string name="more_photos" msgid="2183343115041498453">"Mais fotos"</string>
-    <string name="choose_a_photo" msgid="7641781242539912127">"Escolha uma foto"</string>
+    <string name="choose_a_photo" msgid="7641781242539912127">"Escolher foto"</string>
+    <string name="no_photo_picker_app_toast" msgid="5674691000380138316">"Não é possível abrir a app para escolher fotos"</string>
     <string name="daily_refresh_tile_title" msgid="3270456074558525091">"Imagem de fundo diária"</string>
     <string name="daily_refresh_tile_subtitle" msgid="3976682014885446443">"Toque para ativar."</string>
     <string name="start_rotation_dialog_body_live_wallpaper_needed" msgid="5132580257563846082">"A imagem de fundo muda automaticamente todos os dias. Para concluir a configuração, toque em &lt;strong&gt;Definir imagem de fundo&lt;/strong&gt; no ecrã seguinte."</string>
@@ -93,8 +94,13 @@
     <string name="center_wallpaper_position" msgid="4166894762352288883">"Centrar"</string>
     <string name="center_crop_wallpaper_position" msgid="1681980019815343348">"Recortar e centrar"</string>
     <string name="stretch_wallpaper_position" msgid="5002680983147456935">"Esticar"</string>
-    <string name="preview" msgid="1774602101743861071">"Pré-visualizar"</string>
+    <string name="preview" msgid="1774602101743861071">"Pré-visualização"</string>
     <string name="tab_info" msgid="818614080690111416">"Informações"</string>
+    <string name="wallpaper_description_pane_title_with_subtitle" msgid="8149496000054817272">"Descrição da imagem de fundo. %1$s. %2$s"</string>
+    <string name="wallpaper_description_pane_title_with_two_subtitles" msgid="1468521799039641044">"Descrição da imagem de fundo. %1$s. %2$s. %3$s"</string>
+    <string name="wallpaper_description_pane_title_without_subtitle" msgid="4406520869020710550">"Descrição da imagem de fundo. %1$s"</string>
+    <string name="close" msgid="6078060765140260619">"Fechar"</string>
+    <string name="selected_state_description" msgid="4586275793199548773">"Selecionado"</string>
     <string name="tab_customize" msgid="2533745409174959960">"Personalizar"</string>
     <string name="tab_effects" msgid="3213606157589233901">"Efeitos"</string>
     <string name="tab_share" msgid="6676269624804601227">"Partilhe"</string>
@@ -151,9 +157,11 @@
     <string name="more_wallpapers" msgid="8116268433411881705">"Mais imagens de fundo"</string>
     <string name="view_all_wallpapers" msgid="4480657694212439906">"Ver tudo"</string>
     <string name="wallpapers" msgid="7133442512006469886">"Imagens de fundo"</string>
+    <string name="featured" msgid="4849103753187453107">"Em destaque"</string>
     <string name="recents_wallpaper_label" msgid="8653165542635660222">"%1$s, %2$d"</string>
     <string name="default_wallpaper_title" msgid="2541071182656978180">"Imagem de fundo"</string>
     <string name="small_preview_tooltip" msgid="1920430079013352071">"Toque para editar a sua foto"</string>
+    <string name="desktop_preview_tooltip" msgid="4357421684112142371">"Selecionar para editar"</string>
     <string name="full_preview_tooltip" msgid="4648994028015322759">"Ajuste a posição, a escala e o ângulo das suas fotos"</string>
     <string name="discard_changes_dialog_message" msgid="8462485277292103457">"Rejeitar alterações?"</string>
     <string name="discard_changes_dialog_button_keep_editing" msgid="9118931326834547216">"Continuar a editar"</string>

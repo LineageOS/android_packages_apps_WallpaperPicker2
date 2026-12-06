@@ -52,6 +52,8 @@ import com.android.wallpaper.picker.preview.domain.interactor.PreviewActionsInte
 import com.android.wallpaper.picker.preview.domain.interactor.WallpaperPreviewInteractor
 import com.android.wallpaper.picker.preview.shared.model.DownloadStatus
 import com.android.wallpaper.picker.preview.shared.model.ImageEffectsModel
+import com.android.wallpaper.picker.preview.shared.model.PreviewConfigModel
+import com.android.wallpaper.picker.preview.shared.model.toPreviewConfigModel
 import com.android.wallpaper.picker.preview.ui.util.LiveWallpaperDeleteUtil
 import com.android.wallpaper.picker.preview.ui.viewmodel.Action.CUSTOMIZE
 import com.android.wallpaper.picker.preview.ui.viewmodel.Action.DELETE
@@ -67,6 +69,7 @@ import com.android.wallpaper.picker.preview.ui.viewmodel.floatingSheet.Informati
 import com.android.wallpaper.picker.preview.ui.viewmodel.floatingSheet.PreviewFloatingSheetViewModel
 import com.android.wallpaper.picker.wallpapers.domain.interactor.CategoryWallpapersInteractor
 import com.android.wallpaper.util.ExtendedWallpaperEffectsUtils
+import com.android.wallpaper.util.wallpaperconnection.LiveWallpaperConnectionUtils
 import com.android.wallpaper.util.wallpaperconnection.WallpaperConnectionUtils
 import com.android.wallpaper.widget.floatingsheetcontent.WallpaperEffectsView2.EffectDownloadClickListener
 import com.android.wallpaper.widget.floatingsheetcontent.WallpaperEffectsView2.EffectSwitchListener
@@ -98,7 +101,8 @@ class PreviewActionsViewModel
 @Inject
 constructor(
     private val previewActionsInteractor: PreviewActionsInteractor,
-    private val wallpaperConnectionUtils: WallpaperConnectionUtils,
+    private val wallpaperConnectionUtils: dagger.Lazy<WallpaperConnectionUtils>,
+    private val liveWallpaperConnectionUtils: dagger.Lazy<LiveWallpaperConnectionUtils>,
     private val wallpaperPreferences: WallpaperPreferences,
     private val packageStatusNotifier: PackageStatusNotifier,
     private val wallpaperPreviewInteractor: WallpaperPreviewInteractor,
@@ -188,14 +192,13 @@ constructor(
         previewActionsInteractor.downloadableWallpaperModel.map {
             it.status == DownloadStatus.READY_TO_DOWNLOAD
         }
-    val onDownloadButtonClicked: Flow<(() -> Unit)?> =
-        isDownloadButtonEnabled.map {
-            if (it) {
-                { downloadWallpaper() }
-            } else {
-                null
-            }
+    val onDownloadButtonClicked: Flow<(() -> Unit)?> = isDownloadButtonEnabled.map {
+        if (it) {
+            { downloadWallpaper() }
+        } else {
+            null
         }
+    }
 
     val isDownloadComplete: Flow<Boolean> =
         previewActionsInteractor.downloadableWallpaperModel
@@ -413,19 +416,21 @@ constructor(
         ) { viewModel, effect, isDownloading ->
             when {
                 viewModel?.status == DOWNLOADING -> { ->
-                        _imageEffectConfirmExitDialogViewModel.value =
-                            ImageEffectDialogViewModel(
-                                onDismiss = { _imageEffectConfirmExitDialogViewModel.value = null },
-                                onContinue = {
-                                    // Continue to exit the screen. We should stop downloading.
-                                    effect?.let {
-                                        previewActionsInteractor.interruptEffectsModelDownload(it)
-                                    }
-                                },
-                            )
-                        true
-                    }
-                isDownloading -> { -> previewActionsInteractor.cancelDownloadWallpaper() }
+                    _imageEffectConfirmExitDialogViewModel.value =
+                        ImageEffectDialogViewModel(
+                            onDismiss = { _imageEffectConfirmExitDialogViewModel.value = null },
+                            onContinue = {
+                                // Continue to exit the screen. We should stop downloading.
+                                effect?.let {
+                                    previewActionsInteractor.interruptEffectsModelDownload(it)
+                                }
+                            },
+                        )
+                    true
+                }
+                isDownloading -> { ->
+                    previewActionsInteractor.cancelDownloadWallpaper()
+                }
                 else -> null
             }
         }
@@ -546,13 +551,21 @@ constructor(
                 extendedWallpaperIntent.resolveActivityInfo(context.packageManager, 0) != null
         }
 
+    val isExtendedEffectVisible: Flow<Boolean> = isExtendedEffectAvailable
+
     val isEffectsVisible: Flow<Boolean> =
-        combine(
-            imageEffectFloatingSheetViewModel,
-            creativeEffectFloatingSheetViewModel,
-            isExtendedEffectAvailable,
-        ) { imageEffect, creativeEffect, isExtendedEffect ->
-            isExtendedEffect || imageEffect != null || creativeEffect != null
+        combine(imageEffectFloatingSheetViewModel, creativeEffectFloatingSheetViewModel) {
+            imageEffect,
+            creativeEffect ->
+            imageEffect != null || creativeEffect != null
+        }
+
+    val previewConfig: Flow<PreviewConfigModel?> =
+        previewActionsInteractor.wallpaperModel.map { model ->
+            (model as? LiveWallpaperModel)
+                ?.liveWallpaperData
+                ?.description
+                ?.toPreviewConfigModel(context)
         }
 
     val onEffectsClicked: Flow<((ActivityResultLauncher<Intent>) -> Unit)?> =
@@ -571,7 +584,7 @@ constructor(
                                 wallpaper,
                                 launcher,
                                 context,
-                                wallpaperConnectionUtils,
+                                wallpaperConnectionUtils.get(),
                             )
                         }
                     }
@@ -582,6 +595,20 @@ constructor(
                         }
                         _isEffectsChecked.value = !isChecked
                     }
+                }
+            } else {
+                null
+            }
+        }
+
+    val onEffectsClicked2: Flow<(() -> Unit)?> =
+        combine(isEffectsVisible, isEffectsChecked) { isVisible, isChecked ->
+            if (isVisible) {
+                {
+                    if (!isChecked) {
+                        uncheckAllOthersExcept(EFFECTS)
+                    }
+                    _isEffectsChecked.value = !isChecked
                 }
             } else {
                 null
@@ -707,15 +734,6 @@ constructor(
         }
     }
 
-    private fun isExtendedEffectWallpaperModel(model: WallpaperModel?): Boolean =
-        flags.isExtendedWallpaperEnabled() &&
-            model is LiveWallpaperModel &&
-            model.liveWallpaperData.isEffectWallpaper &&
-            ExtendedWallpaperEffectsUtils.isExtendedEffectWallpaper(
-                context,
-                model.liveWallpaperData.systemWallpaperInfo.component,
-            )
-
     companion object {
         private const val TAG = "PreviewActionsViewModel"
         const val EXTRA_KEY_IS_CREATE_NEW = "is_create_new"
@@ -769,10 +787,9 @@ constructor(
          *   existing wallpaper.
          */
         fun LiveWallpaperData.getEditActivityIntent(isCreateNew: Boolean): Intent? {
-            val settingsActivity = systemWallpaperInfo.settingsActivity
-            if (settingsActivity.isNullOrEmpty()) {
-                return null
-            }
+            val settingsActivity = settingsActivity
+            if (settingsActivity.isNullOrEmpty()) return null
+
             val intent =
                 Intent().apply {
                     component = ComponentName(systemWallpaperInfo.packageName, settingsActivity)

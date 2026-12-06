@@ -31,7 +31,7 @@
     <string name="rotating_wallpaper_presentation_mode_message" msgid="3361676041605733288">"每日壁纸"</string>
     <string name="wallpaper_destination_both" msgid="1124197176741944063">"主屏幕和锁定屏幕"</string>
     <string name="choose_a_wallpaper_section_title" msgid="1009823506890453891">"选择一张壁纸"</string>
-    <string name="choose_a_curated_photo_section_title" msgid="7360675459203465887">"建议的照片"</string>
+    <string name="choose_a_curated_photo_section_title" msgid="7360675459203465887">"精选照片"</string>
     <string name="creative_wallpaper_title" msgid="3581650238648981372">"制作壁纸"</string>
     <string name="wallpaper_studio_title" msgid="4521517442580329214">"壁纸工作室"</string>
     <string name="home_screen_message" msgid="106444102822522813">"主屏幕"</string>
@@ -48,6 +48,7 @@
     <string name="no_backup_image_wallpaper_description" msgid="8303268619408738057">"可轮换展示壁纸的动态壁纸服务"</string>
     <string name="more_photos" msgid="2183343115041498453">"更多照片"</string>
     <string name="choose_a_photo" msgid="7641781242539912127">"选择一张照片"</string>
+    <string name="no_photo_picker_app_toast" msgid="5674691000380138316">"无法打开应用来选择照片"</string>
     <string name="daily_refresh_tile_title" msgid="3270456074558525091">"每日壁纸"</string>
     <string name="daily_refresh_tile_subtitle" msgid="3976682014885446443">"点按即可启用"</string>
     <string name="start_rotation_dialog_body_live_wallpaper_needed" msgid="5132580257563846082">"壁纸将每天自动更换。要完成设置，请在下一个屏幕上点按&lt;strong&gt;设置壁纸&lt;/strong&gt;。"</string>
@@ -95,6 +96,11 @@
     <string name="stretch_wallpaper_position" msgid="5002680983147456935">"拉伸"</string>
     <string name="preview" msgid="1774602101743861071">"预览"</string>
     <string name="tab_info" msgid="818614080690111416">"信息"</string>
+    <string name="wallpaper_description_pane_title_with_subtitle" msgid="8149496000054817272">"壁纸说明。%1$s。%2$s"</string>
+    <string name="wallpaper_description_pane_title_with_two_subtitles" msgid="1468521799039641044">"壁纸说明。%1$s。%2$s。%3$s"</string>
+    <string name="wallpaper_description_pane_title_without_subtitle" msgid="4406520869020710550">"壁纸说明。%1$s"</string>
+    <string name="close" msgid="6078060765140260619">"关闭"</string>
+    <string name="selected_state_description" msgid="4586275793199548773">"已选择"</string>
     <string name="tab_customize" msgid="2533745409174959960">"自定义"</string>
     <string name="tab_effects" msgid="3213606157589233901">"特效"</string>
     <string name="tab_share" msgid="6676269624804601227">"分享"</string>
@@ -102,7 +108,7 @@
     <string name="configure_wallpaper" msgid="849882179182976621">"设置…"</string>
     <string name="delete_live_wallpaper" msgid="589212696102662329">"删除"</string>
     <string name="edit_live_wallpaper" msgid="3132060073690558045">"修改"</string>
-    <string name="delete_wallpaper_confirmation" msgid="1905114562243802354">"要从您的设备中删除此壁纸吗？"</string>
+    <string name="delete_wallpaper_confirmation" msgid="1905114562243802354">"要从设备中删除此壁纸吗？"</string>
     <string name="bottom_action_bar_back" msgid="2620581414970740784">"返回"</string>
     <string name="bottom_action_bar_edit" msgid="1214742990893082138">"修改"</string>
     <string name="bottom_action_bar_download" msgid="3983122338076389421">"下载"</string>
@@ -151,9 +157,11 @@
     <string name="more_wallpapers" msgid="8116268433411881705">"更多壁纸"</string>
     <string name="view_all_wallpapers" msgid="4480657694212439906">"查看全部"</string>
     <string name="wallpapers" msgid="7133442512006469886">"壁纸"</string>
+    <string name="featured" msgid="4849103753187453107">"精选"</string>
     <string name="recents_wallpaper_label" msgid="8653165542635660222">"%1$s、%2$d"</string>
     <string name="default_wallpaper_title" msgid="2541071182656978180">"壁纸"</string>
-    <string name="small_preview_tooltip" msgid="1920430079013352071">"点按即可修改照片"</string>
+    <string name="small_preview_tooltip" msgid="1920430079013352071">"点按即可编辑照片"</string>
+    <string name="desktop_preview_tooltip" msgid="4357421684112142371">"选择即可编辑"</string>
     <string name="full_preview_tooltip" msgid="4648994028015322759">"调整照片的位置、缩放比和角度"</string>
     <string name="discard_changes_dialog_message" msgid="8462485277292103457">"要舍弃更改吗？"</string>
     <string name="discard_changes_dialog_button_keep_editing" msgid="9118931326834547216">"继续修改"</string>

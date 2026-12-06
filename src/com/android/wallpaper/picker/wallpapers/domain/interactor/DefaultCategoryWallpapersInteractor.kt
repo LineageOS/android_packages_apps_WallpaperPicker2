@@ -16,6 +16,9 @@
 
 package com.android.wallpaper.picker.wallpapers.domain.interactor
 
+import com.android.wallpaper.picker.customization.data.repository.WallpaperRepository
+import com.android.wallpaper.picker.customization.domain.interactor.WallpaperInteractor
+import com.android.wallpaper.picker.customization.shared.model.WallpaperDestination
 import com.android.wallpaper.picker.data.WallpaperModel
 import com.android.wallpaper.picker.wallpapers.data.repository.CategoryWallpapersRepository
 import javax.inject.Inject
@@ -30,8 +33,11 @@ import kotlinx.coroutines.withContext
 @Singleton
 class DefaultCategoryWallpapersInteractor
 @Inject
-constructor(private val categoryWallpapersRepository: CategoryWallpapersRepository) :
-    CategoryWallpapersInteractor {
+constructor(
+    private val categoryWallpapersRepository: CategoryWallpapersRepository,
+    private val wallpaperRepository: WallpaperRepository,
+    private val wallpaperInteractor: WallpaperInteractor,
+) : CategoryWallpapersInteractor {
     override val selectedCategoryWallpapers: StateFlow<List<WallpaperModel>>
         get() = categoryWallpapersRepository.selectedCategoryWallpapers
 
@@ -50,6 +56,10 @@ constructor(private val categoryWallpapersRepository: CategoryWallpapersReposito
     override val isWallpapersFetching: StateFlow<Boolean>
         get() = categoryWallpapersRepository.isWallpapersFetching
 
+    override fun selectedWallpaperId(destination: WallpaperDestination): Flow<String> {
+        return wallpaperRepository.selectedWallpaperId(destination)
+    }
+
     override fun clearSelectedCategory() {
         categoryWallpapersRepository.clearSelectedCategory()
     }
@@ -63,5 +73,17 @@ constructor(private val categoryWallpapersRepository: CategoryWallpapersReposito
         withContext(Dispatchers.IO) {
             categoryWallpapersRepository.startRotation(networkPreference)
         }
+    }
+
+    override suspend fun setWallpaperDirectly(wallpaperModel: WallpaperModel): Boolean {
+        val success = wallpaperInteractor.setWallpaperDirectly(wallpaperModel)
+        if (success) {
+            refreshCategoryWallpapers(wallpaperModel.commonWallpaperData.id.collectionId)
+        }
+        return success
+    }
+
+    companion object {
+        private const val TAG = "CategoryWallpapersInteractor"
     }
 }

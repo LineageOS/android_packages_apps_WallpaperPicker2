@@ -34,6 +34,8 @@ import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -42,7 +44,7 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.commit
-import androidx.recyclerview.widget.RecyclerView
+import com.android.compose.theme.PlatformTheme
 import com.android.wallpaper.R
 import com.android.wallpaper.config.BaseFlags
 import com.android.wallpaper.model.ImageWallpaperInfo
@@ -53,6 +55,7 @@ import com.android.wallpaper.picker.AppbarFragment
 import com.android.wallpaper.picker.MyPhotosStarter
 import com.android.wallpaper.picker.category.ui.binder.BannerProvider
 import com.android.wallpaper.picker.category.ui.binder.CategoriesBinder
+import com.android.wallpaper.picker.category.ui.view.compose.CategoriesScreen
 import com.android.wallpaper.picker.category.ui.view.providers.IndividualPickerFactory
 import com.android.wallpaper.picker.category.ui.viewmodel.CategoriesViewModel
 import com.android.wallpaper.picker.common.preview.data.repository.PersistentWallpaperModelRepository
@@ -167,90 +170,133 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View {
-        val view =
-            inflater.inflate(R.layout.categories_fragment2, container, /* attachToRoot= */ false)
-        setUpToolbar(view)
-        setTitle(getText(R.string.wallpaper_title))
+        val isComposeEnabled = BaseFlags.get(requireContext()).isRefactorCategoriesScreenEnabled()
+        if (!isComposeEnabled) {
+            val view =
+                inflater.inflate(
+                    R.layout.categories_fragment2,
+                    container,
+                    /* attachToRoot= */ false,
+                )
+            setUpToolbar(view)
+            setTitle(getText(R.string.wallpaper_title))
 
-        // Explicitly hiding the background for now
-        // we'll turn it back on again once we have a better contrast image
-        val categoriesHeaderImage: ImageView? = view.findViewById(R.id.categories_header_image)
-        categoriesHeaderImage?.let { it.isVisible = false }
+            val categoriesHeaderImage: ImageView? = view.findViewById(R.id.categories_header_image)
+            categoriesHeaderImage?.let { it.isVisible = false }
 
-        ColorUpdateBinder.bind(
-            setColor = { _ ->
-                // There is no way to programmatically set app:liftOnScrollColor in
-                // AppBarLayout, therefore remove and re-add view to update colors based on new
-                // context
-                val contentParent = view.requireViewById<ViewGroup>(R.id.content_parent)
-                val appBarLayout = contentParent.requireViewById<AppBarLayout>(R.id.app_bar)
-                contentParent.removeView(appBarLayout)
-                layoutInflater.inflate(R.layout.section_header_content2, contentParent, true)
-                setUpToolbar(view)
-                setTitle(getText(R.string.wallpaper_title))
-                contentParent.requestApplyInsets()
-            },
-            color = colorUpdateViewModel.colorSurfaceContainer,
-            shouldAnimate = { false },
-            lifecycleOwner = viewLifecycleOwner,
-        )
+            ColorUpdateBinder.bind(
+                setColor = { _ ->
+                    val contentParent = view.requireViewById<ViewGroup>(R.id.content_parent)
+                    val appBarLayout = contentParent.requireViewById<AppBarLayout>(R.id.app_bar)
+                    contentParent.removeView(appBarLayout)
+                    layoutInflater.inflate(R.layout.section_header_content2, contentParent, true)
+                    setUpToolbar(view)
+                    setTitle(getText(R.string.wallpaper_title))
+                    contentParent.requestApplyInsets()
+                },
+                color = colorUpdateViewModel.colorSurfaceContainer,
+                shouldAnimate = { false },
+                lifecycleOwner = viewLifecycleOwner,
+            )
 
-        CategoriesBinder.bind(
-            categoriesPage = view.requireViewById(R.id.content_parent),
-            viewModel = categoriesViewModel,
-            windowWidth = SizeCalculator.getActivityWindowWidthPx(this.activity),
-            colorUpdateViewModel = colorUpdateViewModel,
-            shouldAnimateColor = { false },
-            curatedPhotosTimeUtil = curatedPhotosTimeUtil,
-            userEventLogger = userEventLogger,
-            bannerProvider = bannerProvider,
-            lifecycleOwner = viewLifecycleOwner,
-        ) { navigationEvent, callback ->
-            when (navigationEvent) {
-                is CategoriesViewModel.NavigationEvent.NavigateToWallpaperCollection -> {
-                    if (BaseFlags.get(requireContext()).isWallpapersFragmentEnabled()) {
-                        categoryWallpapersRepository.setSelectedCategory(
-                            category = navigationEvent.categoryModel
-                        )
-                        switchFragment(CategoryWallpapersFragment())
-                    } else {
-                        val screen: Screen? =
-                            arguments?.getSerializable(DESTINATION_SCREEN, Screen::class.java)
-
-                        switchFragment(
-                            individualPickerFactory.getIndividualPickerInstance(
-                                navigationEvent.categoryModel.commonCategoryData.collectionId,
-                                navigationEvent.categoryType,
-                                screen,
-                            )
+            CategoriesBinder.bind(
+                categoriesPage = view.requireViewById(R.id.content_parent),
+                viewModel = categoriesViewModel,
+                windowWidth = SizeCalculator.getActivityWindowWidthPx(this.activity),
+                colorUpdateViewModel = colorUpdateViewModel,
+                shouldAnimateColor = { false },
+                curatedPhotosTimeUtil = curatedPhotosTimeUtil,
+                userEventLogger = userEventLogger,
+                bannerProvider = bannerProvider,
+                lifecycleOwner = viewLifecycleOwner,
+                navigationHandler = ::handleNavigation,
+            )
+            return view
+        } else {
+            val context = requireContext()
+            return ComposeView(context).apply {
+                id = R.id.category_grid
+                layoutParams =
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                setViewCompositionStrategy(
+                    ViewCompositionStrategy.DisposeOnLifecycleDestroyed(viewLifecycleOwner)
+                )
+                setContent {
+                    PlatformTheme {
+                        CategoriesScreen(
+                            viewModel = categoriesViewModel,
+                            bannerProvider = bannerProvider,
+                            curatedPhotosTimeUtil = curatedPhotosTimeUtil,
+                            userEventLogger = userEventLogger,
+                            onNavigate = ::handleNavigation,
+                            onBackClick = {
+                                requireActivity().onBackPressedDispatcher.onBackPressed()
+                            },
                         )
                     }
                 }
-                is CategoriesViewModel.NavigationEvent.NavigateToPhotosPicker -> {
-                    startPhotoPicker(shouldNavigateToExtendedWallpaperEffects = false, callback)
-                }
-                is CategoriesViewModel.NavigationEvent.NavigateToThirdParty -> {
-                    startThirdPartyCategoryActivity(
-                        requireActivity(),
-                        SHOW_CATEGORY_REQUEST_CODE,
-                        navigationEvent.resolveInfo,
-                    )
-                }
-                is CategoriesViewModel.NavigationEvent.NavigateToPreviewScreen -> {
-                    startPreviewActivity(
-                        wallpaperModel = navigationEvent.wallpaperModel,
-                        isCreativeCategories =
-                            navigationEvent.categoryType == CategoryType.CreativeCategories,
-                        shouldNavigateToExtendedWallpaperEffects = false,
-                        setWallpaperEntryPoint = navigationEvent.entryPoint,
-                    )
-                }
-                is CategoriesViewModel.NavigationEvent.NavigateToExtendedWallpaperEffects -> {
-                    startPhotoPicker(shouldNavigateToExtendedWallpaperEffects = true, callback)
-                }
             }
         }
-        return view
+    }
+
+    private fun handleNavigation(
+        navigationEvent: CategoriesViewModel.NavigationEvent,
+        callback: (() -> Unit)?,
+    ) {
+        when (navigationEvent) {
+            is CategoriesViewModel.NavigationEvent.NavigateToWallpaperCollection -> {
+                if (BaseFlags.get(requireContext()).isWallpapersFragmentEnabled()) {
+                    categoryWallpapersRepository.setSelectedCategory(
+                        category = navigationEvent.categoryModel
+                    )
+                    switchFragment(CategoryWallpapersFragment())
+                } else {
+                    val screen: Screen? =
+                        arguments?.getSerializable(DESTINATION_SCREEN, Screen::class.java)
+
+                    switchFragment(
+                        individualPickerFactory.getIndividualPickerInstance(
+                            navigationEvent.categoryModel.commonCategoryData.collectionId,
+                            navigationEvent.categoryType,
+                            screen,
+                        )
+                    )
+                }
+            }
+
+            is CategoriesViewModel.NavigationEvent.NavigateToPhotosPicker -> {
+                startPhotoPicker(shouldNavigateToExtendedWallpaperEffects = false, callback)
+            }
+
+            is CategoriesViewModel.NavigationEvent.NavigateToThirdParty -> {
+                startThirdPartyCategoryActivity(
+                    requireActivity(),
+                    SHOW_CATEGORY_REQUEST_CODE,
+                    navigationEvent.resolveInfo,
+                )
+            }
+
+            is CategoriesViewModel.NavigationEvent.NavigateToPreviewScreen -> {
+                startPreviewActivity(
+                    wallpaperModel = navigationEvent.wallpaperModel,
+                    isCreativeCategories =
+                        navigationEvent.categoryType == CategoryType.CreativeCategories,
+                    shouldNavigateToExtendedWallpaperEffects = false,
+                    setWallpaperEntryPoint = navigationEvent.entryPoint,
+                )
+            }
+
+            is CategoriesViewModel.NavigationEvent.NavigateToExtendedWallpaperEffects -> {
+                startPhotoPicker(shouldNavigateToExtendedWallpaperEffects = true, callback)
+            }
+
+            is CategoriesViewModel.NavigationEvent.NavigateToIntent -> {
+                startIntent(navigationEvent.wallpaperModel)
+            }
+        }
     }
 
     private fun startPreviewActivity(
@@ -258,6 +304,7 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
         isCreativeCategories: Boolean,
         shouldNavigateToExtendedWallpaperEffects: Boolean,
         @UserEventLogger.SetWallpaperEntryPoint setWallpaperEntryPoint: Int,
+        showWallpaperSettingsOnLaunch: Boolean = false,
     ) {
         val screen = arguments?.getSerializable(DESTINATION_SCREEN, Screen::class.java)
         val isDestinationHome = screen?.let { it == Screen.HOME_SCREEN } ?: true
@@ -272,28 +319,39 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
             isMultiPanesEnabled = multiPanesChecker.isMultiPanesEnabled(requireContext()),
             setWallpaperEntryPoint = setWallpaperEntryPoint,
             wallpaperLaunchSource = arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "",
+            showWallpaperSettingsOnLaunch = showWallpaperSettingsOnLaunch,
         )
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
-        val categoryGrid: RecyclerView = view.findViewById(R.id.category_grid)
-
         activity?.let { WindowCompat.setDecorFitsSystemWindows(it.window, false) }
 
-        // Apply the window insets as padding to the RecyclerView
-        // This ensures the RecyclerView content can scroll above the navigation bar
-        ViewCompat.setOnApplyWindowInsetsListener(categoryGrid) { v, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+        if (!BaseFlags.get(requireContext()).isRefactorCategoriesScreenEnabled()) {
+            val categoryGrid: View = view.requireViewById(R.id.category_grid)
+            // Apply the window insets as padding to the RecyclerView
+            // This ensures the RecyclerView content can scroll above the navigation bar
+            ViewCompat.setOnApplyWindowInsetsListener(categoryGrid) { v, insets ->
+                val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
 
-            // Get current padding, and add the bottom system bar inset to it
-            val bottomPadding = systemBars.bottom
+                // Get current padding, and add the bottom system bar inset to it
+                val bottomPadding = systemBars.bottom
 
-            // Apply padding to the RecyclerView
-            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bottomPadding)
-            insets
+                // Apply padding to the RecyclerView
+                v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bottomPadding)
+                insets
+            }
         }
+    }
+
+    private fun startIntent(wallpaperModel: WallpaperModel) {
+        startPreviewActivity(
+            wallpaperModel = wallpaperModel,
+            isCreativeCategories = false,
+            shouldNavigateToExtendedWallpaperEffects = false,
+            setWallpaperEntryPoint = StyleEnums.SET_WALLPAPER_ENTRY_POINT_WALLPAPER_PREVIEW,
+            showWallpaperSettingsOnLaunch = true,
+        )
     }
 
     private fun startPhotoPicker(
@@ -339,9 +397,17 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
             layout.findViewById<View>(com.google.android.material.R.id.snackbar_text) as TextView
         layout.setBackgroundResource(R.drawable.snackbar_background)
 
-        textView.setTextColor(ContextCompat.getColor(requireContext(), R.color.system_on_primary))
+        textView.setTextColor(
+            ContextCompat.getColor(
+                requireContext(),
+                com.android.systemui.dynamiccolors.R.color.materialColorOnPrimary,
+            )
+        )
         snackbar.setActionTextColor(
-            ContextCompat.getColor(requireContext(), R.color.system_surface_container)
+            ContextCompat.getColor(
+                requireContext(),
+                com.android.systemui.dynamiccolors.R.color.materialColorSurfaceContainer,
+            )
         )
         snackbar.setAction(requireContext().getString(R.string.settings_snackbar_enable)) {
             startSettings(SETTINGS_APP_INFO_REQUEST_CODE)
@@ -380,6 +446,7 @@ class CategoriesFragment : Hilt_CategoriesFragment() {
     }
 
     companion object {
+        const val TAG = "CategoriesFragment"
         const val SHOW_CATEGORY_REQUEST_CODE = 0
         const val SETTINGS_APP_INFO_REQUEST_CODE = 1
         const val READ_IMAGE_PERMISSION: String = Manifest.permission.READ_MEDIA_IMAGES

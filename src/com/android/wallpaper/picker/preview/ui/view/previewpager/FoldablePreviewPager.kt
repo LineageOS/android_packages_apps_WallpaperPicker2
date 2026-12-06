@@ -18,6 +18,7 @@ package com.android.wallpaper.picker.preview.ui.view.previewpager
 
 import android.view.SurfaceView
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -35,14 +36,21 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.MutableSceneTransitionLayoutState
 import com.android.wallpaper.R
@@ -60,8 +68,12 @@ import com.android.wallpaper.picker.preview.ui.fragment.WallpaperPreviewFragment
 import com.android.wallpaper.picker.preview.ui.fragment.WallpaperPreviewFragment.SharedElements
 import com.android.wallpaper.picker.preview.ui.view.ApplyWallpaperScene
 import com.android.wallpaper.picker.preview.ui.view.LabelCheckbox
+import com.android.wallpaper.picker.preview.ui.view.PreviewPagerPageId
 import com.android.wallpaper.picker.preview.ui.view.PreviewScreen
 import com.android.wallpaper.picker.preview.ui.view.SmallWallpaperPreviewScene
+import com.android.wallpaper.picker.preview.ui.view.getPreviewDescription
+import com.android.wallpaper.picker.preview.ui.view.getRoundedCornerShape
+import com.android.wallpaper.picker.preview.ui.view.rememberPreviewIndication
 import com.android.wallpaper.picker.preview.ui.viewmodel.WallpaperPreviewViewModel
 import com.android.wallpaper.picker.preview.ui.viewmodel.WallpaperPreviewViewModel.DisplaySizes
 import com.android.wallpaper.picker.preview.ui.viewmodel.WallpaperPreviewViewModel.PreviewTarget
@@ -76,6 +88,7 @@ private val CHECKBOX_MIN_HEIGHT = 48.dp
 private val CHECKBOX_TOP_SPACING = 8.dp
 
 data class PagerCheckBoxViewModel(
+    val disableApplyWallpaperSelectionCheckBox: Boolean,
     val isLockScreenChecked: Boolean,
     val isHomeScreenChecked: Boolean,
     val onCheckChanged: ((screen: Screen) -> Unit),
@@ -155,6 +168,7 @@ fun ContentScope.FoldablePreviewPager(
                     vertical = (maxHeight - pageHeight) / 2,
                 ),
             pageSpacing = PAGE_SPACING,
+            beyondViewportPageCount = 1,
         ) { page ->
             val screen: Screen = if (page == 0) LOCK_SCREEN else HOME_SCREEN
             val previewTarget: PreviewTarget =
@@ -167,47 +181,10 @@ fun ContentScope.FoldablePreviewPager(
                     LOCK_SCREEN -> PreviewTarget(LOCK_SCREEN, UNFOLDED)
                     HOME_SCREEN -> PreviewTarget(HOME_SCREEN, UNFOLDED)
                 }
-            val onClick: (() -> Unit)? by
-                viewModel
-                    .onSmallPreviewClicked(
-                        screen = previewTarget.screen,
-                        deviceDisplayType = previewTarget.deviceDisplayType,
-                    ) {
-                        if (enableNavToFullPreview) {
-                            moveSurfaceViewToTop(previewTarget)
-                            sceneState.setTargetScene(
-                                targetScene =
-                                    when (screen) {
-                                        LOCK_SCREEN -> Scenes.FullLockPreview
-                                        HOME_SCREEN -> Scenes.FullHomePreview
-                                    },
-                                animationScope = coroutineScope,
-                            )
-                        }
-                    }
-                    .collectAsStateWithLifecycle(null)
-            val onClickUnfolded by
-                viewModel
-                    .onSmallPreviewClicked(
-                        screen = previewTargetUnfolded.screen,
-                        deviceDisplayType = previewTargetUnfolded.deviceDisplayType,
-                    ) {
-                        if (enableNavToFullPreview) {
-                            moveSurfaceViewToTop(previewTargetUnfolded)
-                            sceneState.setTargetScene(
-                                targetScene =
-                                    when (screen) {
-                                        LOCK_SCREEN -> Scenes.FullLockUnfoldedPreview
-                                        HOME_SCREEN -> Scenes.FullHomeUnfoldedPreview
-                                    },
-                                animationScope = coroutineScope,
-                            )
-                        }
-                    }
-                    .collectAsStateWithLifecycle(null)
 
             Column(
-                modifier = Modifier.size(pageWidth, pageHeight),
+                modifier =
+                    Modifier.size(pageWidth, pageHeight).semantics { isTraversalGroup = true },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(
@@ -225,6 +202,32 @@ fun ContentScope.FoldablePreviewPager(
                         modifier = Modifier.fillMaxHeight().aspectRatio(foldedRatio),
                     ) {
                         content {
+                            val onClicked: () -> Unit = {
+                                if (pagerState.currentPage != page) {
+                                    coroutineScope.launch { pagerState.animateScrollToPage(page) }
+                                }
+                                viewModel.onPreviewClicked(
+                                    screen = previewTarget.screen,
+                                    deviceDisplayType = previewTarget.deviceDisplayType,
+                                    navigate = {
+                                        if (enableNavToFullPreview) {
+                                            moveSurfaceViewToTop(previewTarget)
+                                            sceneState.setTargetScene(
+                                                targetScene =
+                                                    when (screen) {
+                                                        LOCK_SCREEN -> Scenes.FullLockPreview
+                                                        HOME_SCREEN -> Scenes.FullHomePreview
+                                                    },
+                                                animationScope = coroutineScope,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                            val description = getPreviewDescription(previewTarget)
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val customIndication =
+                                rememberPreviewIndication(shape = FOLDED.getRoundedCornerShape())
                             PreviewScreen(
                                 preview =
                                     when (screen) {
@@ -234,14 +237,26 @@ fun ContentScope.FoldablePreviewPager(
                                 viewModel = viewModel,
                                 previewTarget = previewTarget,
                                 modifier =
-                                    Modifier.fillMaxSize().clickable {
-                                        if (pagerState.currentPage != page) {
-                                            coroutineScope.launch {
-                                                pagerState.animateScrollToPage(page)
+                                    Modifier.fillMaxSize()
+                                        .clip(FOLDED.getRoundedCornerShape())
+                                        .clearAndSetSemantics {
+                                            testTagsAsResourceId = true
+                                            testTag = PreviewPagerPageId.getPageId(page)
+                                            contentDescription = description
+                                            // Talkback no longer need "double tap to activate"
+                                            // when enableNavToFullPreview is false.
+                                            if (enableNavToFullPreview) {
+                                                onClick {
+                                                    onClicked.invoke()
+                                                    true
+                                                }
                                             }
                                         }
-                                        onClick?.invoke()
-                                    },
+                                        .clickable(
+                                            interactionSource = interactionSource,
+                                            indication = customIndication,
+                                            onClick = onClicked,
+                                        ),
                             )
                         }
                     }
@@ -255,6 +270,34 @@ fun ContentScope.FoldablePreviewPager(
                         modifier = Modifier.fillMaxHeight().aspectRatio(unfoldedRatio),
                     ) {
                         content {
+                            val onClicked: () -> Unit = {
+                                if (pagerState.currentPage != page) {
+                                    coroutineScope.launch { pagerState.animateScrollToPage(page) }
+                                }
+                                viewModel.onPreviewClicked(
+                                    screen = previewTargetUnfolded.screen,
+                                    deviceDisplayType = previewTargetUnfolded.deviceDisplayType,
+                                    navigate = {
+                                        if (enableNavToFullPreview) {
+                                            moveSurfaceViewToTop(previewTargetUnfolded)
+                                            sceneState.setTargetScene(
+                                                targetScene =
+                                                    when (screen) {
+                                                        LOCK_SCREEN ->
+                                                            Scenes.FullLockUnfoldedPreview
+                                                        HOME_SCREEN ->
+                                                            Scenes.FullHomeUnfoldedPreview
+                                                    },
+                                                animationScope = coroutineScope,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                            val description = getPreviewDescription(previewTargetUnfolded)
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val customIndication =
+                                rememberPreviewIndication(shape = UNFOLDED.getRoundedCornerShape())
                             PreviewScreen(
                                 preview =
                                     when (screen) {
@@ -264,14 +307,26 @@ fun ContentScope.FoldablePreviewPager(
                                 viewModel = viewModel,
                                 previewTarget = previewTargetUnfolded,
                                 modifier =
-                                    Modifier.fillMaxSize().clickable {
-                                        if (pagerState.currentPage != page) {
-                                            coroutineScope.launch {
-                                                pagerState.animateScrollToPage(page)
+                                    Modifier.fillMaxSize()
+                                        .clip(UNFOLDED.getRoundedCornerShape())
+                                        .clearAndSetSemantics {
+                                            testTagsAsResourceId = true
+                                            testTag = PreviewPagerPageId.getPageId(page)
+                                            contentDescription = description
+                                            // Talkback no longer need "double tap to activate"
+                                            // when enableNavToFullPreview is false.
+                                            if (enableNavToFullPreview) {
+                                                onClick {
+                                                    onClicked.invoke()
+                                                    true
+                                                }
                                             }
                                         }
-                                        onClickUnfolded?.invoke()
-                                    },
+                                        .clickable(
+                                            interactionSource = interactionSource,
+                                            indication = customIndication,
+                                            onClick = onClicked,
+                                        ),
                             )
                         }
                     }
@@ -290,6 +345,7 @@ fun ContentScope.FoldablePreviewPager(
                                 )
                                 .heightIn(min = CHECKBOX_MIN_HEIGHT)
                                 .wrapContentHeight(),
+                        enabled = !pagerCheckBoxViewModel.disableApplyWallpaperSelectionCheckBox,
                         isChecked =
                             when (screen) {
                                 LOCK_SCREEN -> pagerCheckBoxViewModel.isLockScreenChecked

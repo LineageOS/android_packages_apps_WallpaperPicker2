@@ -45,6 +45,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,15 +53,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.MutableSceneTransitionLayoutState
 import com.android.wallpaper.R
+import com.android.wallpaper.config.BaseFlags
 import com.android.wallpaper.model.Screen.HOME_SCREEN
 import com.android.wallpaper.model.Screen.LOCK_SCREEN
 import com.android.wallpaper.model.wallpaper.DeviceDisplayType.FOLDED
@@ -105,6 +110,14 @@ fun ContentScope.FullWallpaperPreviewScene(
     // The higher the ratio, the wider rectangle it will be. Ratio 1 means square.
     val isPreviewFillMaxHeight: Boolean = currentScreenAspectRatio > previewAspectRatio
 
+    val shouldShowTooltip by
+        viewModel.fullTooltipViewModel.shouldShowTooltip.collectAsStateWithLifecycle(false)
+    val context = LocalContext.current
+    val isDesktopMode = remember {
+        val flags = BaseFlags.get(context)
+        flags.isDesktopStreamlineEnabled() && flags.shouldShowDesktopUi(context)
+    }
+
     BackHandler { handleBackNavigation.invoke() }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -132,6 +145,10 @@ fun ContentScope.FullWallpaperPreviewScene(
                                 val event: MotionEvent? = awaitPointerEvent().motionEvent
                                 if (event != null) {
                                     onDispatchTouchEvent?.invoke(event)
+                                    // Only dismiss the tooltip once if it's currently showing
+                                    if (shouldShowTooltip) {
+                                        viewModel.fullTooltipViewModel.dismissTooltip()
+                                    }
                                 }
                             }
                         }
@@ -158,14 +175,29 @@ fun ContentScope.FullWallpaperPreviewScene(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 content {
+                    val description = getPreviewDescription(previewTarget)
                     PreviewScreen(
                         preview = preview,
                         viewModel = viewModel,
                         previewTarget = previewTarget,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier =
+                            Modifier.fillMaxSize().clearAndSetSemantics {
+                                contentDescription = description
+                            },
                         applyRoundedCorner = !viewModel.isDesktopUi,
                     )
                 }
+            }
+
+            if (shouldShowTooltip) {
+                EditTooltip(
+                    iconRes = if (isDesktopMode) R.drawable.ic_edit else R.drawable.ic_pinch,
+                    textRes = R.string.full_preview_tooltip,
+                    modifier =
+                        Modifier.element(Elements.FullPreviewTooltip)
+                            .align(Alignment.Center)
+                            .padding(32.dp),
+                )
             }
         }
 

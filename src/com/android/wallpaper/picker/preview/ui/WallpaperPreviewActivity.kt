@@ -15,6 +15,7 @@
  */
 package com.android.wallpaper.picker.preview.ui
 
+import android.app.ActivityManager
 import android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM
 import android.content.Context
 import android.content.Intent
@@ -47,6 +48,7 @@ import com.android.wallpaper.picker.preview.data.repository.ImageEffectsReposito
 import com.android.wallpaper.picker.preview.data.repository.WallpaperPreviewRepository
 import com.android.wallpaper.picker.preview.data.util.LiveWallpaperDownloader
 import com.android.wallpaper.picker.preview.ui.fragment.SmallPreviewFragment
+import com.android.wallpaper.picker.preview.ui.viewmodel.PreviewActionsViewModel.Companion.EXTRA_KEY_IS_CREATE_NEW
 import com.android.wallpaper.picker.preview.ui.viewmodel.PreviewActionsViewModel.Companion.getEditActivityIntent
 import com.android.wallpaper.picker.preview.ui.viewmodel.PreviewActionsViewModel.Companion.isNewCreativeWallpaper
 import com.android.wallpaper.picker.preview.ui.viewmodel.WallpaperPreviewViewModel
@@ -95,8 +97,22 @@ class WallpaperPreviewActivity :
 
         window.requestFeature(Window.FEATURE_ACTIVITY_TRANSITIONS)
         super.onCreate(savedInstanceState)
+
+        title = getString(R.string.preview)
+
+        wallpaperPreviewViewModel.isNewTask = intent.getBooleanExtra(IS_NEW_TASK, false)
+        val baseFlags = BaseFlags.get(this)
+        if (wallpaperPreviewViewModel.isNewTask && !baseFlags.enableMagicFlow()) {
+            // Only exclude activity from recents when the activity is started as a new task and
+            // when enable cat smile is false.
+            val activityManager = getSystemService(ActivityManager::class.java)
+            val currentTask =
+                activityManager?.appTasks?.firstOrNull { it.taskInfo?.taskId == taskId }
+            currentTask?.setExcludeFromRecents(true)
+        }
+
         isRefactorWallpaperPreviewScreenEnabled =
-            BaseFlags.get(this).isRefactorWallpaperPreviewScreenEnabled()
+            baseFlags.isRefactorWallpaperPreviewScreenEnabled()
         wallpaperPreviewViewModel.updateDisplayConfiguration()
         wallpaperPreviewViewModel.setIsWallpaperColorPreviewEnabled(
             !InjectorProvider.getInjector().isCurrentSelectedColorPreset(appContext)
@@ -144,19 +160,26 @@ class WallpaperPreviewActivity :
         val startDestinationArgs: Bundle =
             Bundle().apply {
                 if (navigateToExtendedWallpaperEffects == true) {
+                    // This means we enter the screen
+                    // Set isCreateNew to true for EffectsEditPreviewFragment
+                    putBoolean(EXTRA_KEY_IS_CREATE_NEW, true)
+
                     putBoolean(SHOULD_NAVIGATE_TO_EXTENDED_WALLPAPER_EFFECTS, true)
                     // SmallPreviewFragment is the starting fragment. Hide its surfaces when
                     // entering and exiting to remove activity transition jank.
                     putBoolean(HIDE_SURFACES_FOR_ENTER_TRANSITION, true)
                     putBoolean(HIDE_SURFACES_FOR_EXIT_TRANSITION, true)
+                    putString(DEFAULT_EFFECT_TYPE, intent.getStringExtra(DEFAULT_EFFECT_TYPE))
+                    // For a new effects wallpaper, replace the default start destination with
+                    // EffectsEditPreviewFragment.
+                    graph.setStartDestination(R.id.effectsEditPreviewFragment)
                 } else if (
                     wallpaper is WallpaperModel.LiveWallpaperModel &&
                         wallpaper.isNewCreativeWallpaper(this@WallpaperPreviewActivity)
                 ) {
                     putAll(wallpaper.getNewCreativeWallpaperArgs())
                     // For creating a new creative wallpaper, replace the default start
-                    // destination
-                    // with CreativeEditPreviewFragment.
+                    // destination with CreativeEditPreviewFragment.
                     graph.setStartDestination(R.id.creativeEditPreviewFragment)
                 } else {
                     // SmallPreviewFragment is the starting fragment. Hide its surfaces when
@@ -170,7 +193,7 @@ class WallpaperPreviewActivity :
         // Fits screen to navbar and statusbar
         WindowCompat.setDecorFitsSystemWindows(window, ActivityUtils.isSUWMode(this))
         val isAssetIdPresent = intent.getBooleanExtra(IS_ASSET_ID_PRESENT, false)
-        wallpaperPreviewViewModel.isNewTask = intent.getBooleanExtra(IS_NEW_TASK, false)
+
         wallpaperPreviewViewModel.setWallpaperEntryPointValue(
             intent.getIntExtra(
                 WALLPAPER_ENTRYPOINT,
@@ -181,7 +204,7 @@ class WallpaperPreviewActivity :
             if (isAssetIdPresent) WallpaperConnection.WhichPreview.EDIT_NON_CURRENT
             else WallpaperConnection.WhichPreview.EDIT_CURRENT
         wallpaperPreviewViewModel.setWhichPreview(whichPreview)
-        if (wallpaper is WallpaperModel.StaticWallpaperModel) {
+        if (isFirstRun && wallpaper is WallpaperModel.StaticWallpaperModel) {
             wallpaper.staticWallpaperData.cropHints?.let {
                 wallpaperPreviewViewModel.setCropHints(it)
             }
@@ -220,7 +243,6 @@ class WallpaperPreviewActivity :
             }
         }
 
-        val baseFlags = BaseFlags.get(this)
         if (baseFlags.isFullscreenPreviewFlowFixEnabled(this)) {
             if (baseFlags.isRefactorWallpaperPreviewScreenEnabled()) {
                 lifecycleScope.launch {
@@ -269,8 +291,8 @@ class WallpaperPreviewActivity :
     private fun requestFullscreen(request: Int, onError: ((Throwable) -> Unit)? = null) {
         requestFullscreenMode(
             request,
-            object : OutcomeReceiver<Void, Throwable> {
-                override fun onResult(result: Void) {
+            object : OutcomeReceiver<Void?, Throwable> {
+                override fun onResult(result: Void?) {
                     Log.v(TAG, "requestFullscreenMode $request success")
                 }
 
@@ -383,6 +405,8 @@ class WallpaperPreviewActivity :
         const val HIDE_SURFACES_FOR_EXIT_TRANSITION = "hide_surfaces_for_exit_transition"
         const val SHOULD_NAVIGATE_TO_EXTENDED_WALLPAPER_EFFECTS =
             "should_navigate_to_extended_wallpaper_effects"
+        const val DEFAULT_EFFECT_TYPE = "DEFAULT_EFFECT_TYPE"
+        const val LAUNCH_SETTINGS_ACTIVITY = "launch_settings_activity"
         private const val HIDE_INFO_SHEET = "hide_info_sheet"
 
         private const val TAG = "WallpaperPreviewActivity"
@@ -397,10 +421,11 @@ class WallpaperPreviewActivity :
             shouldCategoryRefresh: Boolean,
             hideInfoSheet: Boolean,
             shouldNavigateToExtendedWallpaperEffects: Boolean,
+            defaultSelectedEffect: String?,
             @UserEventLogger.SetWallpaperEntryPoint setWallpaperEntryPoint: Int,
             wallpaperLaunchSource: String?,
+            showWallpaperSettingsOnLaunch: Boolean,
         ): Intent {
-
             val intent = Intent(context.applicationContext, WallpaperPreviewActivity::class.java)
 
             if (isNewTask) {
@@ -424,8 +449,10 @@ class WallpaperPreviewActivity :
                 SHOULD_NAVIGATE_TO_EXTENDED_WALLPAPER_EFFECTS,
                 shouldNavigateToExtendedWallpaperEffects,
             )
+            intent.putExtra(DEFAULT_EFFECT_TYPE, defaultSelectedEffect)
             intent.putExtra(WALLPAPER_ENTRYPOINT, setWallpaperEntryPoint)
             intent.putExtra(WALLPAPER_LAUNCH_SOURCE, wallpaperLaunchSource)
+            intent.putExtra(LAUNCH_SETTINGS_ACTIVITY, showWallpaperSettingsOnLaunch)
 
             return intent
         }
@@ -457,9 +484,11 @@ class WallpaperPreviewActivity :
             private var shouldCategoryRefresh: Boolean = false
             private var hideInfoSheet: Boolean = false
             private var shouldNavigateToExtendedWallpaperEffects: Boolean = false
+            private var defaultSelectedEffect: String? = null
             private var wallpaperLaunchSource: String? = null
             private var setWallpaperEntryPoint: Int =
                 StyleEnums.SET_WALLPAPER_ENTRY_POINT_WALLPAPER_PREVIEW
+            private var showWallpaperSettingsOnLaunch: Boolean = false
 
             fun viewAsHome(isViewAsHome: Boolean) = apply { this.isViewAsHome = isViewAsHome }
 
@@ -483,12 +512,20 @@ class WallpaperPreviewActivity :
                 this.shouldNavigateToExtendedWallpaperEffects = navigate
             }
 
+            fun defaultEffectType(effectType: String?) = apply {
+                this.defaultSelectedEffect = effectType
+            }
+
             fun entryPoint(@UserEventLogger.SetWallpaperEntryPoint entryPoint: Int) = apply {
                 this.setWallpaperEntryPoint = entryPoint
             }
 
             fun wallpaperLaunchSource(source: String?) = apply {
                 this.wallpaperLaunchSource = source
+            }
+
+            fun showWallpaperSettingsOnLaunch(showSettings: Boolean) = apply {
+                this.showWallpaperSettingsOnLaunch = showSettings
             }
 
             /** Constructs the final [Intent] with the specified configuration. */
@@ -510,18 +547,17 @@ class WallpaperPreviewActivity :
                     hideInfoSheet = hideInfoSheet,
                     shouldNavigateToExtendedWallpaperEffects =
                         shouldNavigateToExtendedWallpaperEffects,
+                    defaultSelectedEffect = defaultSelectedEffect,
                     setWallpaperEntryPoint = setWallpaperEntryPoint,
                     wallpaperLaunchSource = wallpaperLaunchSource,
+                    showWallpaperSettingsOnLaunch = showWallpaperSettingsOnLaunch,
                 )
             }
         }
 
-        private fun WallpaperModel.LiveWallpaperModel.getNewCreativeWallpaperArgs() =
-            Bundle().apply {
-                putParcelable(
-                    SmallPreviewFragment.ARG_EDIT_INTENT,
-                    liveWallpaperData.getEditActivityIntent(true),
-                )
-            }
+        private fun WallpaperModel.LiveWallpaperModel.getNewCreativeWallpaperArgs(): Bundle {
+            val intent = liveWallpaperData.getEditActivityIntent(true)
+            return Bundle().apply { putParcelable(SmallPreviewFragment.ARG_EDIT_INTENT, intent) }
+        }
     }
 }

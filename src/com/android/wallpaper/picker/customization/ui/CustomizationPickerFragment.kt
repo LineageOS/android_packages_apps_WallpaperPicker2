@@ -49,13 +49,14 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.commit
-import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.transition.Transition
 import androidx.window.embedding.ActivityEmbeddingController
 import com.android.customization.picker.clock.ui.view.ClockViewFactory
 import com.android.customization.picker.icon.ui.util.IconStyleViewUtil
+import com.android.settingslib.activityembedding.ActivityEmbeddingUtils
 import com.android.systemui.customization.clocks.utils.ViewUtils.animateToAlpha
 import com.android.wallpaper.R
 import com.android.wallpaper.config.BaseFlags
@@ -77,9 +78,11 @@ import com.android.wallpaper.picker.common.preview.ui.binder.BasePreviewBinder
 import com.android.wallpaper.picker.common.preview.ui.binder.PreviewAlphaAnimationBinder
 import com.android.wallpaper.picker.common.preview.ui.binder.WorkspaceBinder
 import com.android.wallpaper.picker.customization.ui.CustomizationPickerActivity.ActivityEnterAnimationCallback
+import com.android.wallpaper.picker.customization.ui.CustomizationPickerActivity.Companion.CUSTOMIZATION_PICKER_ACTIVITY_TASK_ID
 import com.android.wallpaper.picker.customization.ui.binder.ColorUpdateBinder
 import com.android.wallpaper.picker.customization.ui.binder.CustomizationOptionsBinder
 import com.android.wallpaper.picker.customization.ui.binder.CustomizationPickerBinder2
+import com.android.wallpaper.picker.customization.ui.binder.CustomizationPickerBinder2.CustomizationPickerBinding
 import com.android.wallpaper.picker.customization.ui.binder.DarkModeUpdateBinder
 import com.android.wallpaper.picker.customization.ui.binder.PackThemeSuggestedEntryBinder
 import com.android.wallpaper.picker.customization.ui.binder.PreviewPagerBinder
@@ -108,6 +111,7 @@ import com.android.wallpaper.util.LaunchSourceUtils.WALLPAPER_LAUNCH_SOURCE
 import com.android.wallpaper.util.WallpaperConnection
 import com.android.wallpaper.util.converter.WallpaperModelFactory
 import com.android.wallpaper.util.wallpaperconnection.WallpaperConnectionUtils
+import com.google.android.material.button.MaterialButton
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CompletableDeferred
@@ -140,7 +144,10 @@ class CustomizationPickerFragment :
     @Inject lateinit var iconStyleViewUtil: IconStyleViewUtil
     @Inject lateinit var categoryWallpapersRepository: CategoryWallpapersRepository
 
-    private val customizationPickerViewModel: CustomizationPickerViewModel2 by viewModels()
+    // ViewModels usually survive config changes, but we are programmatically recreating the
+    // fragment on config change in the activity, destroying this view model and its state
+    // (b/503617481). Scope the viewModel to the activity to retain state through config change
+    private val customizationPickerViewModel: CustomizationPickerViewModel2 by activityViewModels()
 
     private val isOnMainScreen = {
         customizationPickerViewModel.customizationOptionsViewModel.selectedOption.value == null
@@ -150,6 +157,14 @@ class CustomizationPickerFragment :
 
     private var onBackPressedCallback: OnBackPressedCallback? = null
     private lateinit var extendedWallpaperEffectsLauncher: ActivityResultLauncher<Intent>
+    private var defaultSelectedEffect: String? = null
+    @UserEventLogger.SetWallpaperEntryPoint
+    private var setWallpaperEntryPointForExtendedWallpaperEffectLauncher: Int =
+        StyleEnums.SET_WALLPAPER_ENTRY_POINT_WALLPAPER_PREVIEW
+
+    private var clockEditorLauncher: ActivityResultLauncher<Intent>? = null
+    private var packThemeLauncher: ActivityResultLauncher<Intent>? = null
+    var quickAffordancePickerLauncher: ActivityResultLauncher<Intent>? = null
 
     private val startForResult =
         this.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
@@ -176,6 +191,7 @@ class CustomizationPickerFragment :
     // This boolean indicates if it is an initial Activity creation and will turn from true to false
     // after the enter animation completes.
     private var isInitialCreation = true
+    private var customizationPickerBinding: CustomizationPickerBinding? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -183,6 +199,43 @@ class CustomizationPickerFragment :
         if (savedInstanceState != null) {
             // Fragment is being restored, not initial creation
             isInitialCreation = false
+        }
+
+        if (BaseFlags.get(requireContext()).isAiClocksEnabled(requireContext())) {
+            clockEditorLauncher =
+                registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result
+                    ->
+                    val isStoreComplete =
+                        result.data?.getBooleanExtra(CLOCK_EDITOR_APPLICATION_RESULT, false)
+                            ?: false
+                    if (isStoreComplete) {
+                        clockViewFactory.refreshSettings()
+                    }
+                }
+        }
+
+        if (BaseFlags.get(requireContext()).isPackThemeEnabled()) {
+            packThemeLauncher =
+                registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result
+                    ->
+                    clockViewFactory.refreshSettings()
+                    if (result.resultCode == Activity.RESULT_OK) {
+                        activity?.finish()
+                        return@registerForActivityResult
+                    }
+                }
+        }
+
+        if (BaseFlags.get(requireContext()).isKeyguardQuickAffordanceEnabled(requireContext())) {
+            quickAffordancePickerLauncher =
+                registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result
+                    ->
+                    if (result.resultCode == Activity.RESULT_OK) {
+                        customizationPickerViewModel.onKeyguardQuickAffordanceActivityResult(
+                            result.data
+                        )
+                    }
+                }
         }
 
         if (!BaseFlags.get(requireContext()).isPhotoPickerEnabled()) {
@@ -205,6 +258,7 @@ class CustomizationPickerFragment :
                                 activity = requireActivity(),
                                 isCreativeCategories = false,
                                 shouldNavigateToExtendedWallpaperEffects = true,
+                                defaultSelectedEffect = defaultSelectedEffect,
                                 isViewAsHome = true,
                                 requestCode =
                                     CustomizationPickerActivity
@@ -212,9 +266,10 @@ class CustomizationPickerFragment :
                                 isMultiPanesEnabled =
                                     multiPanesChecker.isMultiPanesEnabled(requireContext()),
                                 setWallpaperEntryPoint =
-                                    StyleEnums.SET_WALLPAPER_ENTRY_POINT_WALLPAPER_PREVIEW,
+                                    setWallpaperEntryPointForExtendedWallpaperEffectLauncher,
                                 wallpaperLaunchSource =
                                     arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "",
+                                showWallpaperSettingsOnLaunch = false,
                             )
                         }
                     }
@@ -263,7 +318,7 @@ class CustomizationPickerFragment :
             }
         val view = inflater.inflate(layoutResId, container, false)
 
-        val toolbarContainer: LinearLayout = view.requireViewById(R.id.toolbar_container)
+        val toolbarContainer: ConstraintLayout = view.requireViewById(R.id.toolbar_container)
         setupToolbar(toolbarContainer)
 
         val showSuggestedChip =
@@ -272,8 +327,9 @@ class CustomizationPickerFragment :
                 Settings.Secure.SUGGESTED_THEME_FEATURE_ENABLED,
                 /* def= */ 0,
             ) == 1
+        val flags = BaseFlags.get(requireContext())
         val packThemeSuggestedChip: PackThemeSuggestedChip? =
-            if (BaseFlags.get(requireContext()).isPackThemeEnabled() && showSuggestedChip) {
+            if (flags.isPackThemeEnabled() && showSuggestedChip && !flags.isPromoUi()) {
                 val stubView: ViewStub = view.requireViewById(R.id.stub_pack_theme_suggested_chip)
                 stubView.inflate() as PackThemeSuggestedChip
             } else null
@@ -589,7 +645,7 @@ class CustomizationPickerFragment :
     }
 
     private fun applySystemBarInsets(
-        toolbarContainer: LinearLayout,
+        toolbarContainer: ConstraintLayout,
         optionContainer: ConstraintLayout,
         customizationFloatingSheetContainer: FrameLayout,
         statusBarHeight: Int,
@@ -655,12 +711,14 @@ class CustomizationPickerFragment :
         pickerMotionContainer
             .getConstraintSet(R.id.collapsed_header_primary)
             ?.constrainHeight(R.id.preview_header, collapsedHeaderHeight)
-        // For expanded, it needs to show at least half of the entry view below the wallpaper entry.
+        // For expanded, it needs to show at least one and a half entries.
+        val entryHeight = resources.getDimensionPixelSize(R.dimen.customization_option_entry_height)
         val expandedHeaderHeight =
             (pickerMotionContainer.height -
                     wallpaperPickerEntryExpandedHeight -
                     bottomInset -
-                    resources.getDimensionPixelSize(R.dimen.customization_option_entry_height) / 2)
+                    entryHeight * 1.5f)
+                .toInt()
                 .coerceAtMost(maxExpandedPagerHeight)
                 .coerceAtLeast(minExpandedPagerHeight)
         pickerMotionContainer
@@ -778,133 +836,180 @@ class CustomizationPickerFragment :
         customizationFloatingSheetContainer: FrameLayout,
         packThemeSuggestedChip: PackThemeSuggestedChip?,
     ) {
-        CustomizationPickerBinder2.bind(
-            customizationOptionsData = customizationOptionsData,
-            view = pickerMotionContainer,
-            lockScreenCustomizationOptionEntries = lockScreenCustomizationOptionEntries,
-            homeScreenCustomizationOptionEntries = homeScreenCustomizationOptionEntries,
-            customizationOptionFloatingSheetViewMap = customizationOptionFloatingSheetViewMap,
-            viewModel = customizationPickerViewModel,
-            colorUpdateViewModel = colorUpdateViewModel,
-            customizationOptionsBinder = customizationOptionsBinder,
-            lifecycleOwner = viewLifecycleOwner,
-            navigateToPrimary = {
-                if (pickerMotionContainer.currentState == R.id.secondary) {
-                    // For some reasons, for transitioning to R.id.collapsed_header_primary or
-                    // R.id.expanded_header_primary we need to use different methods; otherwise
-                    // there will be unexpected expand or collapse of the preview after the
-                    // transition completes.
-                    if (fullyCollapsed) {
-                        pickerMotionContainer.transitionToState(R.id.collapsed_header_primary)
-                    } else {
-                        pickerMotionContainer.setTransition(
-                            R.id.secondary,
-                            R.id.expanded_header_primary,
-                        )
-                        pickerMotionContainer.transitionToEnd()
+        customizationPickerBinding =
+            CustomizationPickerBinder2.bind(
+                customizationOptionsData = customizationOptionsData,
+                view = pickerMotionContainer,
+                lockScreenCustomizationOptionEntries = lockScreenCustomizationOptionEntries,
+                homeScreenCustomizationOptionEntries = homeScreenCustomizationOptionEntries,
+                customizationOptionFloatingSheetViewMap = customizationOptionFloatingSheetViewMap,
+                viewModel = customizationPickerViewModel,
+                colorUpdateViewModel = colorUpdateViewModel,
+                customizationOptionsBinder = customizationOptionsBinder,
+                lifecycleOwner = viewLifecycleOwner,
+                expandPrimaryHeader = {
+                    if (pickerMotionContainer.currentState == R.id.collapsed_header_primary) {
+                        pickerMotionContainer.transitionToState(R.id.expanded_header_primary)
                     }
-                }
-            },
-            navigateToSecondary = { option ->
-                if (pickerMotionContainer.currentState != R.id.secondary) {
-                    customizationOptionFloatingSheetViewMap[option]?.let { floatingSheetView ->
-                        setCustomizationOptionFloatingSheet(
-                            floatingSheetViewContent = floatingSheetView,
-                            floatingSheetContainer = customizationFloatingSheetContainer,
-                            motionContainer = pickerMotionContainer,
-                            onSetComplete = {
-                                userEventLogger.logEnterScreen(
-                                    userEventLogger.transformCustomizationOptionToScreenForLogging(
-                                        option
+                },
+                navigateToPrimary = {
+                    if (pickerMotionContainer.currentState == R.id.secondary) {
+                        // For some reason, for transitioning to R.id.collapsed_header_primary or
+                        // R.id.expanded_header_primary we need to use different methods; otherwise
+                        // there will be unexpected expand or collapse of the preview after the
+                        // transition completes.
+                        if (fullyCollapsed) {
+                            pickerMotionContainer.transitionToState(R.id.collapsed_header_primary)
+                        } else {
+                            pickerMotionContainer.setTransition(
+                                R.id.secondary,
+                                R.id.expanded_header_primary,
+                            )
+                            pickerMotionContainer.transitionToEnd()
+                        }
+                    }
+                },
+                navigateToSecondary = { option ->
+                    if (pickerMotionContainer.currentState != R.id.secondary) {
+                        customizationOptionFloatingSheetViewMap[option]?.let { floatingSheetView ->
+                            setCustomizationOptionFloatingSheet(
+                                floatingSheetViewContent = floatingSheetView,
+                                floatingSheetContainer = customizationFloatingSheetContainer,
+                                motionContainer = pickerMotionContainer,
+                                onSetComplete = {
+                                    userEventLogger.logEnterScreen(
+                                        userEventLogger
+                                            .transformCustomizationOptionToScreenForLogging(option)
                                     )
-                                )
-                                // Transition to secondary screen after content is set
-                                fullyCollapsed = pickerMotionContainer.progress == 1.0f
-                                pickerMotionContainer.transitionToState(R.id.secondary)
-                            },
-                        )
+                                    // Transition to secondary screen after content is set
+                                    fullyCollapsed = pickerMotionContainer.progress == 1.0f
+                                    pickerMotionContainer.transitionToState(R.id.secondary)
+                                },
+                            )
+                        }
                     }
-                }
-            },
-            navigateToWallpaperCategoriesScreen = { _ ->
-                switchFragment(
-                    CategoriesFragment.newInstance(
-                        destinationScreen =
-                            customizationPickerViewModel.selectedPreviewScreen.value,
-                        wallpaperLaunchSource = arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "",
-                    )
-                )
-            },
-            navigateToMoreLockScreenSettingsActivity = {
-                activity?.startActivity(Intent(Settings.ACTION_LOCKSCREEN_SETTINGS))
-            },
-            navigateToColorContrastSettingsActivity = {
-                activity?.startActivity(
-                    Intent(Settings.ACTION_ACCESSIBILITY_COLOR_CONTRAST_SETTINGS)
-                )
-            },
-            navigateToLockScreenNotificationsSettingsActivity = {
-                activity?.startActivity(Intent(Settings.ACTION_LOCKSCREEN_NOTIFICATIONS_SETTINGS))
-            },
-            navigateToPreviewScreen = { wallpaperModel, setEntryPoint ->
-                persistentWallpaperModelRepository.setWallpaperModel(wallpaperModel)
-                ActivityUtils.startWallpaperPreviewActivity(
-                    activity = requireActivity(),
-                    isCreativeCategories = false,
-                    shouldNavigateToExtendedWallpaperEffects = false,
-                    isViewAsHome = !isDesktopUi,
-                    requestCode =
-                        CustomizationPickerActivity.VIEW_ONLY_PREVIEW_WALLPAPER_REQUEST_CODE,
-                    isMultiPanesEnabled = multiPanesChecker.isMultiPanesEnabled(requireContext()),
-                    setWallpaperEntryPoint = setEntryPoint,
-                    wallpaperLaunchSource = arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "",
-                )
-            },
-            navigateToPackThemeActivity = { intent -> context?.startActivity(intent) },
-            navigateToScreenSaverSettingsActivity = {
-                activity?.startActivity(Intent(Settings.ACTION_DREAM_SETTINGS))
-            },
-            navigateToWallpaperCollectionScreen = { categoryModel, categoryType ->
-                if (BaseFlags.get(requireContext()).isWallpapersFragmentEnabled()) {
-                    categoryWallpapersRepository.setSelectedCategory(category = categoryModel)
-                    switchFragment(CategoryWallpapersFragment())
-                } else {
+                },
+                navigateToWallpaperCategoriesScreen = { _ ->
                     switchFragment(
-                        individualPickerFactory.getIndividualPickerInstance(
-                            categoryModel.commonCategoryData.collectionId,
-                            categoryType,
-                            customizationPickerViewModel.selectedPreviewScreen.value,
-                        )
-                    )
-                }
-            },
-            navigateToExtendedWallpaperEffects = {
-                if (BaseFlags.get(pickerMotionContainer.context).isPhotoPickerEnabled()) {
-                    switchFragment(
-                        PhotoPickerFragment.newInstance(
-                            shouldNavigateToExtendedWallpaperEffects = true,
+                        CategoriesFragment.newInstance(
+                            destinationScreen =
+                                customizationPickerViewModel.selectedPreviewScreen.value,
                             wallpaperLaunchSource =
                                 arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "",
                         )
                     )
-                } else {
-                    myPhotosStarterImpl.requestCustomPhotoPicker(
-                        object : MyPhotosStarter.PermissionChangedListener {
-                            override fun onPermissionsGranted() {}
-
-                            override fun onPermissionsDenied(dontAskAgain: Boolean) {}
-                        },
-                        requireActivity(),
-                        extendedWallpaperEffectsLauncher,
+                },
+                navigateToMoreLockScreenSettingsActivity = {
+                    activity?.startActivity(Intent(Settings.ACTION_LOCKSCREEN_SETTINGS))
+                },
+                navigateToColorContrastSettingsActivity = {
+                    activity?.startActivity(
+                        Intent(Settings.ACTION_ACCESSIBILITY_COLOR_CONTRAST_SETTINGS)
                     )
-                }
-            },
-            packThemeSuggestedChip = packThemeSuggestedChip,
-            packThemeSuggestedEntryBinder = packThemeSuggestedEntryBinder,
-            curatedPhotosTimeUtil = curatedPhotosTimeUtil,
-            userEventLogger = userEventLogger,
-            iconStyleViewUtil = iconStyleViewUtil,
-        )
+                },
+                navigateToLockScreenNotificationsSettingsActivity = {
+                    activity?.startActivity(
+                        Intent(Settings.ACTION_LOCKSCREEN_NOTIFICATIONS_SETTINGS)
+                    )
+                },
+                navigateToPreviewScreen = { wallpaperModel, setEntryPoint ->
+                    persistentWallpaperModelRepository.setWallpaperModel(wallpaperModel)
+                    ActivityUtils.startWallpaperPreviewActivity(
+                        activity = requireActivity(),
+                        isCreativeCategories = false,
+                        shouldNavigateToExtendedWallpaperEffects = false,
+                        isViewAsHome = !isDesktopUi,
+                        requestCode =
+                            CustomizationPickerActivity.VIEW_ONLY_PREVIEW_WALLPAPER_REQUEST_CODE,
+                        isMultiPanesEnabled =
+                            multiPanesChecker.isMultiPanesEnabled(requireContext()),
+                        setWallpaperEntryPoint = setEntryPoint,
+                        wallpaperLaunchSource = arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "",
+                        showWallpaperSettingsOnLaunch = false,
+                    )
+                },
+                navigateToPackThemeActivity = { intent ->
+                    val launcher = packThemeLauncher
+                    if (launcher != null) {
+                        launcher.launch(intent)
+                    } else {
+                        context?.startActivity(intent)
+                    }
+                },
+                navigateToIntent = { wallpaperModel, setWallpaperEntryPoint ->
+                    persistentWallpaperModelRepository.setWallpaperModel(wallpaperModel)
+                    ActivityUtils.startWallpaperPreviewActivity(
+                        activity = requireActivity(),
+                        isCreativeCategories = false,
+                        shouldNavigateToExtendedWallpaperEffects = false,
+                        isViewAsHome =
+                            customizationPickerViewModel.selectedPreviewScreen.value == HOME_SCREEN,
+                        // TODO (b/432260350): Provide correct request code
+                        requestCode =
+                            CustomizationPickerActivity.VIEW_ONLY_PREVIEW_WALLPAPER_REQUEST_CODE,
+                        isMultiPanesEnabled =
+                            multiPanesChecker.isMultiPanesEnabled(requireContext()),
+                        setWallpaperEntryPoint = setWallpaperEntryPoint,
+                        wallpaperLaunchSource = arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "",
+                        showWallpaperSettingsOnLaunch = true,
+                    )
+                },
+                navigateToScreenSaverSettingsActivity = {
+                    activity?.startActivity(Intent(Settings.ACTION_DREAM_SETTINGS))
+                },
+                navigateToWallpaperCollectionScreen = { categoryModel, categoryType ->
+                    if (BaseFlags.get(requireContext()).isWallpapersFragmentEnabled()) {
+                        categoryWallpapersRepository.setSelectedCategory(category = categoryModel)
+                        switchFragment(CategoryWallpapersFragment())
+                    } else {
+                        switchFragment(
+                            individualPickerFactory.getIndividualPickerInstance(
+                                categoryModel.commonCategoryData.collectionId,
+                                categoryType,
+                                customizationPickerViewModel.selectedPreviewScreen.value,
+                            )
+                        )
+                    }
+                },
+                navigateToExtendedWallpaperEffects = { defaultSelectedEffect, setWallpaperEntryPoint
+                    ->
+                    this.setWallpaperEntryPointForExtendedWallpaperEffectLauncher =
+                        setWallpaperEntryPoint
+                    if (BaseFlags.get(pickerMotionContainer.context).isPhotoPickerEnabled()) {
+                        switchFragment(
+                            PhotoPickerFragment.newInstance(
+                                shouldNavigateToExtendedWallpaperEffects = true,
+                                wallpaperLaunchSource =
+                                    arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "",
+                            )
+                        )
+                    } else {
+                        this.defaultSelectedEffect = defaultSelectedEffect
+                        myPhotosStarterImpl.requestCustomPhotoPicker(
+                            object : MyPhotosStarter.PermissionChangedListener {
+                                override fun onPermissionsGranted() {}
+
+                                override fun onPermissionsDenied(dontAskAgain: Boolean) {}
+                            },
+                            requireActivity(),
+                            extendedWallpaperEffectsLauncher,
+                        )
+                    }
+                },
+                navigateToIconStyle = { iconStyle ->
+                    iconStyleViewUtil.getOnClick(iconStyle)?.invoke()
+                },
+                navigateToClockEditor = { intent ->
+                    lifecycleScope.launch { clockEditorLauncher?.launch(intent) }
+                },
+                packThemeSuggestedChip = packThemeSuggestedChip,
+                packThemeSuggestedEntryBinder = packThemeSuggestedEntryBinder,
+                curatedPhotosTimeUtil = curatedPhotosTimeUtil,
+                userEventLogger = userEventLogger,
+                iconStyleViewUtil = iconStyleViewUtil,
+                clockEditorlauncher = clockEditorLauncher,
+                quickAffordancePickerLauncher = quickAffordancePickerLauncher,
+            )
 
         customizationOptionsBinder.bindDiscardChangesDialog(
             customizationOptionsViewModel =
@@ -950,14 +1055,15 @@ class CustomizationPickerFragment :
             //   WallpaperConnectionUtils.
             mainScope.launch { wallpaperConnectionUtils.disconnectAll() }
         }
-
+        customizationPickerBinding?.onDestroy()
+        customizationPickerBinding = null
         super.onDestroyView()
         onBackPressedCallback?.remove()
     }
 
-    private fun setupToolbar(toolbarContainer: LinearLayout) {
+    private fun setupToolbar(toolbarContainer: ConstraintLayout) {
         val toolbar: Toolbar = toolbarContainer.requireViewById(R.id.toolbar)
-        val navButton: FrameLayout = toolbarContainer.requireViewById(R.id.nav_button)
+        val navButton: MaterialButton = toolbarContainer.requireViewById(R.id.nav_button)
         toolbar.title = getString(R.string.app_name)
         toolbar.setBackgroundColor(Color.TRANSPARENT)
         DarkModeUpdateBinder.bind(
@@ -972,8 +1078,8 @@ class CustomizationPickerFragment :
         )
 
         // The navButton (close button) should be visible on a customization option screen.
-        // When on the main screen, the nav button (back button) is hidden for large screen devices
-        // with multi-pane layouts.
+        // When on the main screen, the nav button (back button) is hidden when the activity
+        // is embedded in two-pane mode inside Settings.
         viewLifecycleOwner.lifecycleScope.launch {
             customizationPickerViewModel.customizationOptionsViewModel.selectedOption.collect {
                 selectedOption ->
@@ -981,8 +1087,7 @@ class CustomizationPickerFragment :
                     if (selectedOption != null) {
                         true
                     } else {
-                        !(multiPanesChecker.isMultiPanesEnabled(requireContext()) &&
-                            displayUtils.isLargeScreenOrUnfoldedDisplay(requireContext()))
+                        !ActivityEmbeddingUtils.isActivityEmbedded(requireActivity())
                     }
             }
         }
@@ -1001,10 +1106,14 @@ class CustomizationPickerFragment :
         rootView: View,
         previewPager: ClickableMotionLayout,
     ): PreviewPagerViews {
-        previewPager.addClickableViewId(R.id.preview_card)
-
         // Inflate the clock and attach to the lock preview and bind clock view
         val lockPreview: View = previewPager.requireViewById(R.id.lock_preview)
+        val lockPreviewCard =
+            lockPreview.requireViewById<View>(R.id.preview_card).apply {
+                id = R.id.lock_preview_card
+            }
+        previewPager.addClickableViewId(lockPreviewCard.id)
+
         val lockPreviewContainer: ViewGroup =
             lockPreview.requireViewById(R.id.wallpaper_preview_crop)
         val clockHostView =
@@ -1019,6 +1128,12 @@ class CustomizationPickerFragment :
         lockPreviewContainer.addView(lockPreviewShade)
 
         val homePreview: View = previewPager.requireViewById(R.id.home_preview)
+        val homePreviewCard =
+            homePreview.requireViewById<View>(R.id.preview_card).apply {
+                id = R.id.home_preview_card
+            }
+        previewPager.addClickableViewId(homePreviewCard.id)
+
         val homePreviewContainer: ViewGroup =
             homePreview.requireViewById(R.id.wallpaper_preview_crop)
         // The shade covers the two surface views of the preview and reveals when the preview is
@@ -1037,16 +1152,20 @@ class CustomizationPickerFragment :
         // Sets up focus listeners for the lock preview and home preview to handle accessibility
         // focus events.
         if (isDesktopUi) {
-            setUpPreviewCardFocusListener(
-                lockPreview.requireViewById<View>(R.id.preview_card),
-                previewPager,
-                LOCK_SCREEN,
-            )
-            setUpPreviewCardFocusListener(
-                homePreview.requireViewById<View>(R.id.preview_card),
-                previewPager,
-                HOME_SCREEN,
-            )
+            setUpPreviewCardFocusListener(lockPreviewCard, previewPager, LOCK_SCREEN)
+            setUpPreviewCardFocusListener(homePreviewCard, previewPager, HOME_SCREEN)
+
+            val toolbar: View = rootView.findViewById(R.id.toolbar)
+            val lockTabContainer: View =
+                previewPager.requireViewById(R.id.lock_preview_label_container)
+            val homeTabContainer: View =
+                previewPager.requireViewById(R.id.home_preview_label_container)
+
+            // Explicitly set the accessibility traversal order to ensure the tabs are focused
+            // before moving to the preview images.
+            lockTabContainer.accessibilityTraversalAfter = toolbar.id
+            homeTabContainer.accessibilityTraversalAfter = lockTabContainer.id
+            lockPreview.accessibilityTraversalAfter = homeTabContainer.id
         }
 
         return PreviewPagerViews(
@@ -1057,8 +1176,10 @@ class CustomizationPickerFragment :
                 previewPager.requireViewById(R.id.lock_preview_label_container),
             homePreviewLabelContainer =
                 previewPager.requireViewById(R.id.home_preview_label_container),
-            lockPreview = previewPager.requireViewById(R.id.lock_preview),
-            homePreview = previewPager.requireViewById(R.id.home_preview),
+            lockPreview = lockPreview,
+            homePreview = homePreview,
+            lockPreviewCard = lockPreviewCard,
+            homePreviewCard = homePreviewCard,
             lockPreviewShade = lockPreviewShade,
             homePreviewShade = homePreviewShade,
             clockHostView = clockHostView,
@@ -1120,14 +1241,14 @@ class CustomizationPickerFragment :
         bindPreview(
             screen = LOCK_SCREEN,
             previewPager = previewPagerViews.previewPager,
-            preview = previewPagerViews.lockPreview,
+            previewCard = previewPagerViews.lockPreviewCard,
             isFirstBinding = isFirstBinding,
         )
 
         bindPreview(
             screen = HOME_SCREEN,
             previewPager = previewPagerViews.previewPager,
-            preview = previewPagerViews.homePreview,
+            previewCard = previewPagerViews.homePreviewCard,
             isFirstBinding = isFirstBinding,
         )
     }
@@ -1135,14 +1256,12 @@ class CustomizationPickerFragment :
     private fun bindPreview(
         screen: Screen,
         previewPager: ClickableMotionLayout,
-        preview: View,
+        previewCard: View,
         isFirstBinding: Boolean,
     ) {
         val appContext = context?.applicationContext ?: return
         val activity = activity ?: return
         val previewViewModel = customizationPickerViewModel.basePreviewViewModel
-
-        val previewCard: View = preview.requireViewById(R.id.preview_card)
 
         BasePreviewBinder.bind(
             applicationContext = appContext,
@@ -1163,16 +1282,21 @@ class CustomizationPickerFragment :
             onLaunchPreview = { wallpaperModel ->
                 persistentWallpaperModelRepository.setWallpaperModel(wallpaperModel)
                 val multiPanesChecker = LargeScreenMultiPanesChecker()
-                val isMultiPanel = multiPanesChecker.isMultiPanesEnabled(appContext)
+                val isNewTask = multiPanesChecker.isMultiPanesEnabled(appContext)
                 startForResult.launch(
                     WallpaperPreviewActivity.intentBuilder(appContext, false)
                         .viewAsHome(screen == HOME_SCREEN)
-                        .newTask(isMultiPanel)
+                        .newTask(isNewTask)
                         // Hide info sheet for current wallpapers because attribution is not
                         // updated when language updates, see b/418619944
                         .hideInfoSheet(true)
                         .wallpaperLaunchSource(arguments?.getString(WALLPAPER_LAUNCH_SOURCE) ?: "")
                         .build()
+                        .also {
+                            if (BaseFlags.get(appContext).enableMagicFlow() && isNewTask) {
+                                it.putExtra(CUSTOMIZATION_PICKER_ACTIVITY_TASK_ID, activity.taskId)
+                            }
+                        }
                 )
             },
             onTransitionToScreen = { toScreen -> previewPager.transitionToScreen(toScreen) },
@@ -1337,6 +1461,7 @@ class CustomizationPickerFragment :
 
     companion object {
         private const val ANIMATION_DURATION = 200
+        private const val CLOCK_EDITOR_APPLICATION_RESULT = "IS_CLOCK_APPLIED_SUCCESS"
     }
 
     private fun prepareFragmentExitTransitionAnimation() {

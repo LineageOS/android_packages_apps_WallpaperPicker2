@@ -30,10 +30,6 @@ import javax.inject.Singleton
 @Singleton
 open class TestUserEventLogger @Inject constructor() : UserEventLogger {
 
-    val numWallpaperSetEvents = 0
-    var numWallpaperSetResultEvents = 0
-        private set
-
     override suspend fun logSnapshot() {}
 
     override fun logAppLaunched(launchSource: Intent) {}
@@ -78,7 +74,7 @@ open class TestUserEventLogger @Inject constructor() : UserEventLogger {
         // intentional no-op
     }
 
-    override fun logCuratedPhotosFetched(timeElapsedMillis: Long, status: Status) {
-        TODO("Not yet implemented")
-    }
+    override fun logCuratedPhotosFetched(timeElapsedMillis: Long, status: Status) {}
+
+    override fun logPromoCarouselTileClick(featureId: String) {}
 }

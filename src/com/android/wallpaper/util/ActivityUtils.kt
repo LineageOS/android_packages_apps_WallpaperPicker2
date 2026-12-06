@@ -25,7 +25,9 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import com.android.wallpaper.R
+import com.android.wallpaper.config.BaseFlags
 import com.android.wallpaper.module.logging.UserEventLogger
+import com.android.wallpaper.picker.customization.ui.CustomizationPickerActivity
 import com.android.wallpaper.picker.preview.ui.WallpaperPreviewActivity
 import com.android.wallpaper.util.LaunchSourceUtils.LAUNCH_SOURCE_SETTINGS
 import com.android.wallpaper.util.LaunchSourceUtils.LAUNCH_SOURCE_SETTINGS_HOMEPAGE
@@ -100,33 +102,48 @@ object ActivityUtils {
      * @param isCreativeCategories: Set to true for "creative" wallpaper categories
      * @param shouldNavigateToExtendedWallpaperEffects: If true, opens magic portrait effects
      *   options
+     * @param defaultSelectedEffect: By default select the specified tab.
      * @param isViewAsHome: If true, previews the wallpaper on the home screen
      * @param requestCode: A unique code to identify the result when the preview screen closes
      * @param isMultiPanesEnabled: If true, uses a multi-pane layout suitable for large screens like
      *   tablets
+     * @param startIntentOnLaunch: If non-null, Intent to launch when the preview is shown
      */
     @JvmStatic
     fun startWallpaperPreviewActivity(
         activity: Activity,
         isCreativeCategories: Boolean,
         shouldNavigateToExtendedWallpaperEffects: Boolean,
+        defaultSelectedEffect: String? = null,
         isViewAsHome: Boolean,
         requestCode: Int,
         isMultiPanesEnabled: Boolean,
         wallpaperLaunchSource: String,
         @UserEventLogger.SetWallpaperEntryPoint setWallpaperEntryPoint: Int,
+        showWallpaperSettingsOnLaunch: Boolean,
     ) {
         val context = activity.applicationContext
+        val isNewTask = isMultiPanesEnabled
 
         val previewIntent =
             WallpaperPreviewActivity.intentBuilder(context, true)
                 .viewAsHome(isViewAsHome)
-                .newTask(isMultiPanesEnabled)
+                .newTask(isNewTask)
                 .refreshCategory(isCreativeCategories)
                 .navigateToExtendedEffects(shouldNavigateToExtendedWallpaperEffects)
+                .defaultEffectType(defaultSelectedEffect)
                 .entryPoint(setWallpaperEntryPoint)
                 .wallpaperLaunchSource(wallpaperLaunchSource)
+                .showWallpaperSettingsOnLaunch(showWallpaperSettingsOnLaunch)
                 .build()
+                .also {
+                    if (BaseFlags.get(context).enableMagicFlow() && isNewTask) {
+                        it.putExtra(
+                            CustomizationPickerActivity.CUSTOMIZATION_PICKER_ACTIVITY_TASK_ID,
+                            activity.taskId,
+                        )
+                    }
+                }
 
         startActivityForResultSafely(activity, previewIntent, requestCode)
     }

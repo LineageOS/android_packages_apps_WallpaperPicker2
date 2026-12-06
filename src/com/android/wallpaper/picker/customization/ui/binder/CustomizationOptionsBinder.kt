@@ -20,6 +20,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.view.View
+import androidx.activity.result.ActivityResultLauncher
 import androidx.lifecycle.LifecycleOwner
 import com.android.customization.picker.clock.ui.view.ClockViewFactory
 import com.android.customization.picker.icon.ui.util.IconStyleViewUtil
@@ -32,11 +33,17 @@ import com.android.wallpaper.picker.customization.ui.viewmodel.CustomizationPick
 
 interface CustomizationOptionsBinder {
 
+    interface CustomizationOptionsBinding {
+        fun onDestroy()
+    }
+
     /**
      * @param navigateToWallpaperCategoriesScreen This is a callback that should be implemented by
      *   the hosting Fragment or Activity. This callback should navigate to the wallpaper categories
      *   screen. The input [Screen] of this callback indicate the entrypoint to the wallpaper
      *   categories screen.
+     *
+     *     @return a [CustomizationOptionsBinding]
      */
     fun bind(
         customizationOptionsData: CustomizationOptionsData,
@@ -47,13 +54,16 @@ interface CustomizationOptionsBinder {
         viewModel: CustomizationPickerViewModel2,
         colorUpdateViewModel: ColorUpdateViewModel,
         lifecycleOwner: LifecycleOwner,
+        navigateToWallpaperCategoriesScreen: (screen: Screen) -> Unit,
         navigateToMoreLockScreenSettingsActivity: () -> Unit,
         navigateToColorContrastSettingsActivity: () -> Unit,
         navigateToLockScreenNotificationsSettingsActivity: () -> Unit,
         navigateToPackThemeActivity: (Intent) -> Unit,
         navigateToScreenSaverSettingsActivity: () -> Unit,
         iconStyleViewUtil: IconStyleViewUtil,
-    )
+        clockEditorlauncher: ActivityResultLauncher<Intent>?,
+        quickAffordancePickerLauncher: ActivityResultLauncher<Intent>? = null,
+    ): CustomizationOptionsBinding
 
     fun bindClockPreview(
         context: Context,

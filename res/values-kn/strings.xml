@@ -48,6 +48,7 @@
     <string name="no_backup_image_wallpaper_description" msgid="8303268619408738057">"ತಿರುಗುವ ವಾಲ್‌ಪೇಪರ್‌ಗಳಿಗಾಗಿ ಲೈವ್ ವಾಲ್‌ಪೇಪರ್ ಸೇವೆ"</string>
     <string name="more_photos" msgid="2183343115041498453">"ಇನ್ನಷ್ಟು ಫೋಟೋಗಳು"</string>
     <string name="choose_a_photo" msgid="7641781242539912127">"ಫೋಟೋವನ್ನು ಆಯ್ಕೆ ಮಾಡಿ"</string>
+    <string name="no_photo_picker_app_toast" msgid="5674691000380138316">"ಫೋಟೋಗಳನ್ನು ಆಯ್ಕೆ ಮಾಡಲು ಆ್ಯಪ್ ಅನ್ನು ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ"</string>
     <string name="daily_refresh_tile_title" msgid="3270456074558525091">"ದಿನನಿತ್ಯದ ವಾಲ್‌ಪೇಪರ್"</string>
     <string name="daily_refresh_tile_subtitle" msgid="3976682014885446443">"ಆನ್‌‌‌ ಮಾಡಲು ಟ್ಯಾಪ್‌ ಮಾಡಿ"</string>
     <string name="start_rotation_dialog_body_live_wallpaper_needed" msgid="5132580257563846082">"ವಾಲ್‌ಪೇಪರ್ ಪ್ರತಿ ದಿನ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಬದಲಾಗುತ್ತದೆ. ಸೆಟಪ್ ಮುಗಿಸಲು, ಮುಂದಿನ ಪರದೆಯಲ್ಲಿನ &lt;strong&gt;ವಾಲ್‌ಪೇಪರ್ ಸೆಟ್ ಮಾಡಿ&lt;/strong&gt; ಅನ್ನು ಟ್ಯಾಪ್‌ ಮಾಡಿ."</string>
@@ -95,6 +96,11 @@
     <string name="stretch_wallpaper_position" msgid="5002680983147456935">"ವಿಸ್ತರಿಸಿ"</string>
     <string name="preview" msgid="1774602101743861071">"ಪೂರ್ವವೀಕ್ಷಣೆ"</string>
     <string name="tab_info" msgid="818614080690111416">"ಮಾಹಿತಿ"</string>
+    <string name="wallpaper_description_pane_title_with_subtitle" msgid="8149496000054817272">"ವಾಲ್‌ಪೇಪರ್ ವಿವರಣೆ. %1$s. %2$s"</string>
+    <string name="wallpaper_description_pane_title_with_two_subtitles" msgid="1468521799039641044">"ವಾಲ್‌ಪೇಪರ್ ವಿವರಣೆ. %1$s. %2$s. %3$s"</string>
+    <string name="wallpaper_description_pane_title_without_subtitle" msgid="4406520869020710550">"ವಾಲ್‌ಪೇಪರ್ ವಿವರಣೆ. %1$s"</string>
+    <string name="close" msgid="6078060765140260619">"ಮುಚ್ಚಿರಿ"</string>
+    <string name="selected_state_description" msgid="4586275793199548773">"ಆಯ್ಕೆಮಾಡಲಾಗಿದೆ"</string>
     <string name="tab_customize" msgid="2533745409174959960">"ಕಸ್ಟಮೈಜ್‌ ಮಾಡಿ"</string>
     <string name="tab_effects" msgid="3213606157589233901">"ಎಫೆಕ್ಟ್‌ಗಳು"</string>
     <string name="tab_share" msgid="6676269624804601227">"ಹಂಚಿಕೊಳ್ಳಿ"</string>
@@ -151,9 +157,11 @@
     <string name="more_wallpapers" msgid="8116268433411881705">"ಇನ್ನಷ್ಟು ವಾಲ್‌ಪೇಪರ್‌ಗಳು"</string>
     <string name="view_all_wallpapers" msgid="4480657694212439906">"ಎಲ್ಲವನ್ನೂ ವೀಕ್ಷಿಸಿ"</string>
     <string name="wallpapers" msgid="7133442512006469886">"ವಾಲ್‌ಪೇಪರ್‌ಗಳು"</string>
+    <string name="featured" msgid="4849103753187453107">"ಫೀಚರ್ ಆಗಿರುವುದು"</string>
     <string name="recents_wallpaper_label" msgid="8653165542635660222">"%1$s, %2$d"</string>
     <string name="default_wallpaper_title" msgid="2541071182656978180">"ವಾಲ್‌ಪೇಪರ್"</string>
     <string name="small_preview_tooltip" msgid="1920430079013352071">"ನಿಮ್ಮ ಫೋಟೋ ಎಡಿಟ್ ಮಾಡಲು ಟ್ಯಾಪ್ ಮಾಡಿ"</string>
+    <string name="desktop_preview_tooltip" msgid="4357421684112142371">"ಎಡಿಟ್ ಮಾಡಲು ಆಯ್ಕೆಮಾಡಿ"</string>
     <string name="full_preview_tooltip" msgid="4648994028015322759">"ನಿಮ್ಮ ಫೋಟೋಗಳ ಸ್ಥಾನ, ಅಳತೆ ಮತ್ತು ಕೋನವನ್ನು ಅಡ್ಜಸ್ಟ್ ಮಾಡಿ"</string>
     <string name="discard_changes_dialog_message" msgid="8462485277292103457">"ಬದಲಾವಣೆಗಳನ್ನು ತ್ಯಜಿಸಬೇಕೇ?"</string>
     <string name="discard_changes_dialog_button_keep_editing" msgid="9118931326834547216">"ಎಡಿಟ್ ಮಾಡುತ್ತಿರಿ"</string>

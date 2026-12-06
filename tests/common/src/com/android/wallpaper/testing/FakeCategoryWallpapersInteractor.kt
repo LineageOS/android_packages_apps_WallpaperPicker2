@@ -16,138 +16,144 @@
 
 package com.android.wallpaper.testing
 
+import com.android.wallpaper.picker.customization.data.repository.WallpaperRepository
+import com.android.wallpaper.picker.customization.shared.model.WallpaperDestination
 import com.android.wallpaper.picker.data.WallpaperModel
 import com.android.wallpaper.picker.wallpapers.domain.interactor.CategoryWallpapersInteractor
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.yield
 
 /**
  * This is fake [CategoryWallpapersInteractor] implementation to enable testing lower level classes
  * that depend on it like [CategoryWallpapersFragment]
  */
 @Singleton
-class FakeCategoryWallpapersInteractor @Inject constructor() : CategoryWallpapersInteractor {
+class FakeCategoryWallpapersInteractor
+@Inject
+constructor(private val wallpaperRepository: WallpaperRepository) : CategoryWallpapersInteractor {
     private val fakeWallpapers: List<WallpaperModel> =
         listOf(
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId1",
                 collectionId = "testCollection1",
                 title = "onDeviceTitle1",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId2",
                 collectionId = "testCollection2",
                 title = "onDeviceTitle2",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId3",
                 collectionId = "testCollection3",
                 title = "onDeviceTitle3",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId1",
                 collectionId = "testCollection1",
                 title = "onDeviceTitle1",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId2",
                 collectionId = "testCollection2",
                 title = "onDeviceTitle2",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId3",
                 collectionId = "testCollection3",
                 title = "onDeviceTitle3",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId1",
                 collectionId = "testCollection1",
                 title = "onDeviceTitle1",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId2",
                 collectionId = "testCollection2",
                 title = "onDeviceTitle2",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId3",
                 collectionId = "testCollection3",
                 title = "onDeviceTitle3",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId1",
                 collectionId = "testCollection1",
                 title = "onDeviceTitle1",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId2",
                 collectionId = "testCollection2",
                 title = "onDeviceTitle2",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId3",
                 collectionId = "testCollection3",
                 title = "onDeviceTitle3",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId1",
                 collectionId = "testCollection1",
                 title = "onDeviceTitle1",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId2",
                 collectionId = "testCollection2",
                 title = "onDeviceTitle2",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId3",
                 collectionId = "testCollection3",
                 title = "onDeviceTitle3",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId1",
                 collectionId = "testCollection1",
                 title = "onDeviceTitle1",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId2",
                 collectionId = "testCollection2",
                 title = "onDeviceTitle2",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId3",
                 collectionId = "testCollection3",
                 title = "onDeviceTitle3",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId1",
                 collectionId = "testCollection1",
                 title = "onDeviceTitle1",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId2",
                 collectionId = "testCollection2",
                 title = "onDeviceTitle2",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId3",
                 collectionId = "testCollection3",
                 title = "onDeviceTitle3",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId1",
                 collectionId = "testCollection1",
                 title = "onDeviceTitle1",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId2",
                 collectionId = "testCollection2",
                 title = "onDeviceTitle2",
             ),
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "testId3",
                 collectionId = "testCollection3",
                 title = "onDeviceTitle3",
@@ -166,6 +172,10 @@ class FakeCategoryWallpapersInteractor @Inject constructor() : CategoryWallpaper
 
     override val isWallpapersFetching: StateFlow<Boolean> = MutableStateFlow(false)
 
+    override fun selectedWallpaperId(destination: WallpaperDestination): Flow<String> {
+        return wallpaperRepository.selectedWallpaperId(destination)
+    }
+
     fun setWallpapers(wallpaperModels: List<WallpaperModel>) {
         _selectedCategoryWallpapers.value = wallpaperModels
     }
@@ -175,4 +185,15 @@ class FakeCategoryWallpapersInteractor @Inject constructor() : CategoryWallpaper
     override fun refreshCategoryWallpapers(collectionId: String) {}
 
     override suspend fun startRotation(networkPreference: Int) {}
+
+    var lastDirectSetWallpaper: WallpaperModel? = null
+        private set
+
+    var setWallpaperDirectlyResult = true
+
+    override suspend fun setWallpaperDirectly(wallpaperModel: WallpaperModel): Boolean {
+        lastDirectSetWallpaper = wallpaperModel
+        yield()
+        return setWallpaperDirectlyResult
+    }
 }

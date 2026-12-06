@@ -47,7 +47,8 @@
     <string name="permission_needed_allow_access_button_label" msgid="1943133660612924306">"ऐक्सेस दें"</string>
     <string name="no_backup_image_wallpaper_description" msgid="8303268619408738057">"तय समय के बाद बदलने वाले वॉलपेपर के लिए लाइव वॉलपेपर सेवा"</string>
     <string name="more_photos" msgid="2183343115041498453">"और फ़ोटो"</string>
-    <string name="choose_a_photo" msgid="7641781242539912127">"एक फ़ोटो चुनें"</string>
+    <string name="choose_a_photo" msgid="7641781242539912127">"कोई फ़ोटो चुनें"</string>
+    <string name="no_photo_picker_app_toast" msgid="5674691000380138316">"फ़ोटो चुनने के लिए ऐप्लिकेशन खोला नहीं जा सका"</string>
     <string name="daily_refresh_tile_title" msgid="3270456074558525091">"रोज़ वॉलपेपर बदलने की सुविधा"</string>
     <string name="daily_refresh_tile_subtitle" msgid="3976682014885446443">"चालू करने के लिए टैप करें"</string>
     <string name="start_rotation_dialog_body_live_wallpaper_needed" msgid="5132580257563846082">"वॉलपेपर रोज़ अपने आप बदल जाएगा. सेटअप पूरा करने के लिए अगली स्क्रीन पर मौजूद &lt;strong&gt;वॉलपेपर सेट करें&lt;/strong&gt; पर टैप करें."</string>
@@ -95,6 +96,11 @@
     <string name="stretch_wallpaper_position" msgid="5002680983147456935">"स्क्रीन के हिसाब से खींचें"</string>
     <string name="preview" msgid="1774602101743861071">"झलक"</string>
     <string name="tab_info" msgid="818614080690111416">"जानकारी"</string>
+    <string name="wallpaper_description_pane_title_with_subtitle" msgid="8149496000054817272">"वॉलपेपर की जानकारी. %1$s. %2$s"</string>
+    <string name="wallpaper_description_pane_title_with_two_subtitles" msgid="1468521799039641044">"वॉलपेपर की जानकारी. %1$s. %2$s. %3$s"</string>
+    <string name="wallpaper_description_pane_title_without_subtitle" msgid="4406520869020710550">"वॉलपेपर की जानकारी. %1$s"</string>
+    <string name="close" msgid="6078060765140260619">"बंद करें"</string>
+    <string name="selected_state_description" msgid="4586275793199548773">"चुना गया"</string>
     <string name="tab_customize" msgid="2533745409174959960">"पसंद के मुताबिक बनाएं"</string>
     <string name="tab_effects" msgid="3213606157589233901">"इफ़ेक्ट"</string>
     <string name="tab_share" msgid="6676269624804601227">"शेयर करें"</string>
@@ -134,7 +140,7 @@
     <string name="hint_show_ui_preview" msgid="2744155435325318349">"झलक में यूआई को दिखाया गया. इसे छिपाने के लिए दो बार टैप करें"</string>
     <string name="wallpaper_picker_entry_title" msgid="5185793991582084891">"वॉलपेपर बदलें"</string>
     <string name="lockscreen_wallpaper_preview_card_content_description" msgid="2244890820627302245">"लॉकस्क्रीन पर दिखने वाले वॉलपेपर की झलक"</string>
-    <string name="apply_btn" msgid="5764555565943538528">"लागू करें"</string>
+    <string name="apply_btn" msgid="5764555565943538528">"लगाएं"</string>
     <string name="apply_wallpaper_title_text" msgid="2100301064316744087">"क्या यह वॉलपेपर लगाना है?"</string>
     <string name="accessibility_customize_hidden" msgid="6320568529768181691">"पसंद के मुताबिक बनाने वाले पैनल को छिपाया गया"</string>
     <string name="accessibility_customize_shown" msgid="590964727831547651">"पसंद के मुताबिक बनाने वाले पैनल को दिखाया गया"</string>
@@ -151,9 +157,11 @@
     <string name="more_wallpapers" msgid="8116268433411881705">"कुछ और वॉलपेपर"</string>
     <string name="view_all_wallpapers" msgid="4480657694212439906">"सभी देखें"</string>
     <string name="wallpapers" msgid="7133442512006469886">"वॉलपेपर"</string>
+    <string name="featured" msgid="4849103753187453107">"चुनिंदा"</string>
     <string name="recents_wallpaper_label" msgid="8653165542635660222">"%1$s, %2$d"</string>
     <string name="default_wallpaper_title" msgid="2541071182656978180">"वॉलपेपर"</string>
     <string name="small_preview_tooltip" msgid="1920430079013352071">"फ़ोटो में बदलाव करने के लिए उस पर टैप करें"</string>
+    <string name="desktop_preview_tooltip" msgid="4357421684112142371">"बदलाव करने के लिए चुनें"</string>
     <string name="full_preview_tooltip" msgid="4648994028015322759">"फ़ोटो की पोज़िशन अडजस्ट करें, उसे स्केल करें, और सही ऐंगल पर लाएं"</string>
     <string name="discard_changes_dialog_message" msgid="8462485277292103457">"क्या आपको बदलाव खारिज करने हैं?"</string>
     <string name="discard_changes_dialog_button_keep_editing" msgid="9118931326834547216">"बदलाव करना जारी रखें"</string>

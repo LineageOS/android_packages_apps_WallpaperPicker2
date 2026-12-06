@@ -48,6 +48,7 @@
     <string name="no_backup_image_wallpaper_description" msgid="8303268619408738057">"Aktiewemuurpapier-diens vir afwisselende muurpapiere"</string>
     <string name="more_photos" msgid="2183343115041498453">"Meer foto\'s"</string>
     <string name="choose_a_photo" msgid="7641781242539912127">"Kies \'n foto"</string>
+    <string name="no_photo_picker_app_toast" msgid="5674691000380138316">"Kan nie app oopmaak om foto’s te kies nie"</string>
     <string name="daily_refresh_tile_title" msgid="3270456074558525091">"Daaglikse muurpapier"</string>
     <string name="daily_refresh_tile_subtitle" msgid="3976682014885446443">"Tik om aan te skakel"</string>
     <string name="start_rotation_dialog_body_live_wallpaper_needed" msgid="5132580257563846082">"Muurpapier sal elke dag outomaties verander. Tik op die volgende skerm op &lt;strong&gt;Stel muurpapier&lt;/strong&gt; om die opstelling te voltooi."</string>
@@ -95,6 +96,11 @@
     <string name="stretch_wallpaper_position" msgid="5002680983147456935">"Rek"</string>
     <string name="preview" msgid="1774602101743861071">"Voorskou"</string>
     <string name="tab_info" msgid="818614080690111416">"Inligting"</string>
+    <string name="wallpaper_description_pane_title_with_subtitle" msgid="8149496000054817272">"Muurpapierbeskrywing. %1$s. %2$s"</string>
+    <string name="wallpaper_description_pane_title_with_two_subtitles" msgid="1468521799039641044">"Muurpapierbeskrywing. %1$s. %2$s. %3$s"</string>
+    <string name="wallpaper_description_pane_title_without_subtitle" msgid="4406520869020710550">"Muurpapierbeskrywing. %1$s"</string>
+    <string name="close" msgid="6078060765140260619">"Maak toe"</string>
+    <string name="selected_state_description" msgid="4586275793199548773">"Gekies"</string>
     <string name="tab_customize" msgid="2533745409174959960">"Pasmaak"</string>
     <string name="tab_effects" msgid="3213606157589233901">"Effekte"</string>
     <string name="tab_share" msgid="6676269624804601227">"Deel"</string>
@@ -151,9 +157,11 @@
     <string name="more_wallpapers" msgid="8116268433411881705">"Nog muurpapiere"</string>
     <string name="view_all_wallpapers" msgid="4480657694212439906">"Bekyk alles"</string>
     <string name="wallpapers" msgid="7133442512006469886">"Muurpapiere"</string>
+    <string name="featured" msgid="4849103753187453107">"Uitgestal"</string>
     <string name="recents_wallpaper_label" msgid="8653165542635660222">"%1$s, %2$d"</string>
     <string name="default_wallpaper_title" msgid="2541071182656978180">"Muurpapier"</string>
     <string name="small_preview_tooltip" msgid="1920430079013352071">"Tik om jou foto te redigeer"</string>
+    <string name="desktop_preview_tooltip" msgid="4357421684112142371">"Kies om te redigeer"</string>
     <string name="full_preview_tooltip" msgid="4648994028015322759">"Pas die posisie, skaal en hoek van jou foto\'s aan"</string>
     <string name="discard_changes_dialog_message" msgid="8462485277292103457">"Gooi veranderinge weg?"</string>
     <string name="discard_changes_dialog_button_keep_editing" msgid="9118931326834547216">"Hou aan wysig"</string>

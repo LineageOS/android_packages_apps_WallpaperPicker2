@@ -24,5 +24,6 @@ data class CollectionCategoryData(
     val wallpaperModels: MutableList<WallpaperModel>,
     val thumbAsset: Asset?,
     val featuredThumbnailIndex: Int,
-    val isSingleWallpaperCategory: Boolean
+    val isSingleWallpaperCategory: Boolean,
+    val showWallpaperSettingsOnOpen: Boolean = false,
 )

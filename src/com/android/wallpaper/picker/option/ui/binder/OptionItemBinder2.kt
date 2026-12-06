@@ -30,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.android.systemui.shared.Flags
 import com.android.wallpaper.R
 import com.android.wallpaper.picker.common.icon.ui.viewbinder.ContentDescriptionViewBinder
 import com.android.wallpaper.picker.common.text.ui.viewbinder.TextViewBinder
@@ -83,12 +84,12 @@ object OptionItemBinder2 {
         if (textView != null && viewModel.isTextUserVisible) {
             TextViewBinder.bind(view = textView, viewModel = viewModel.text)
         } else {
-            // Use the text as the content description of the foreground if we don't have a TextView
-            // dedicated to for the text.
-            ContentDescriptionViewBinder.bind(
-                view = foregroundView ?: backgroundView ?: view,
-                viewModel = viewModel.text,
-            )
+            // Use the text as the content description of the root view (container)
+            // instead of the icon (foreground) so that it is announced correctly
+            // (name first, then role) when the clickable container is focused.
+            ContentDescriptionViewBinder.bind(view = view, viewModel = viewModel.text)
+            foregroundView?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            backgroundView?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         textView?.isVisible = viewModel.isTextUserVisible
 
@@ -125,7 +126,7 @@ object OptionItemBinder2 {
         view.isLongClickable = viewModel.onLongClicked != null
 
         var colorBindingDisposableHandle: DisposableHandle? = null
-        colorUpdateViewModel.get()?.let {
+        colorUpdateViewModel.get()?.let { it ->
             val textColorBinding =
                 ColorUpdateBinder.bind(
                     setColor = { color -> textView?.setTextColor(color) },
@@ -142,19 +143,25 @@ object OptionItemBinder2 {
                 )
 
             val foregroundColorBinding =
-                ColorUpdateBinder.bind(
-                    setColor = { color -> foregroundView?.setColorFilter(color) },
-                    color =
-                        viewModel.isSelected.flatMapLatest { isSelected ->
-                            if (isSelected) {
-                                it.colorOnPrimaryFixed
-                            } else {
-                                it.colorOnSurfaceVariant
-                            }
-                        },
-                    shouldAnimate = { false },
-                    lifecycleOwner = lifecycleOwner,
-                )
+                if (viewModel.shouldTintForeground) {
+                    ColorUpdateBinder.bind(
+                        setColor = { color -> foregroundView?.setColorFilter(color) },
+                        color =
+                            viewModel.isSelected.flatMapLatest { isSelected ->
+                                if (isSelected) {
+                                    it.colorOnPrimaryFixed
+                                } else {
+                                    it.colorOnSurfaceVariant
+                                }
+                            },
+                        shouldAnimate = { false },
+                        lifecycleOwner = lifecycleOwner,
+                    )
+                } else {
+                    // Clear the color filter for recycled views that shouldn't be tinted
+                    foregroundView?.clearColorFilter()
+                    null
+                }
 
             val unselectedBackgroundColorBinding =
                 ColorUpdateBinder.bind(
@@ -233,6 +240,26 @@ object OptionItemBinder2 {
                                             onClicked.invoke()
                                             view.requestFocus()
                                         }
+                                    } else {
+                                        null
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    val deleteButton: View? = view.findViewById(R.id.delete_button)
+                    if (
+                        Flags.appLaunchQuickAffordances() &&
+                            deleteButton != null &&
+                            viewModel.onDelete != null
+                    ) {
+                        launch {
+                            viewModel.onDelete.collect { onDelete ->
+                                deleteButton.isVisible = onDelete != null
+                                deleteButton.setOnClickListener(
+                                    if (onDelete != null) {
+                                        View.OnClickListener { onDelete.invoke() }
                                     } else {
                                         null
                                     }

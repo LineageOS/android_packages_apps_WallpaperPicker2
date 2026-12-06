@@ -17,9 +17,12 @@
 package com.android.wallpaper.picker.preview.ui.viewmodel
 
 import android.app.WallpaperInfo
+import android.app.wallpaper.WallpaperDescription
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
@@ -49,8 +52,9 @@ import com.android.wallpaper.testing.ShadowWallpaperInfo
 import com.android.wallpaper.testing.TestInjector
 import com.android.wallpaper.testing.TestPackageStatusNotifier
 import com.android.wallpaper.testing.TestWallpaperPreferences
-import com.android.wallpaper.testing.WallpaperModelUtils
+import com.android.wallpaper.testing.WallpaperModelTestUtils
 import com.android.wallpaper.testing.collectLastValue
+import com.android.wallpaper.util.wallpaperconnection.LiveWallpaperConnectionUtils
 import com.android.wallpaper.util.wallpaperconnection.WallpaperConnectionUtils
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.EntryPoint
@@ -73,6 +77,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @HiltAndroidTest
@@ -125,11 +130,21 @@ class PreviewActionsViewModelTest {
         fun interactor(): WallpaperPreviewInteractor
 
         fun wallpaperConnectionUtils(): WallpaperConnectionUtils
+
+        fun liveWallpaperConnectionUtils(): LiveWallpaperConnectionUtils
     }
 
     private fun setEverything(activity: PreviewTestActivity) {
         val activityScopeEntryPoint =
             EntryPointAccessors.fromActivity(activity, ActivityScopeEntryPoint::class.java)
+
+        val wallpaperConnectionUtilsLazy: dagger.Lazy<WallpaperConnectionUtils> = dagger.Lazy {
+            activityScopeEntryPoint.wallpaperConnectionUtils()
+        }
+        val liveWallpaperConnectionUtilsLazy: dagger.Lazy<LiveWallpaperConnectionUtils> =
+            dagger.Lazy {
+                activityScopeEntryPoint.liveWallpaperConnectionUtils()
+            }
 
         wallpaperPreviewRepository = WallpaperPreviewRepository(wallpaperPreferences)
         underTest =
@@ -145,7 +160,8 @@ class PreviewActionsViewModelTest {
                             categoryWallpapersRepository = categoryWallpapersRepository,
                         ),
                     ),
-                wallpaperConnectionUtils = activityScopeEntryPoint.wallpaperConnectionUtils(),
+                wallpaperConnectionUtils = wallpaperConnectionUtilsLazy,
+                liveWallpaperConnectionUtils = liveWallpaperConnectionUtilsLazy,
                 wallpaperPreferences = wallpaperPreferences,
                 packageStatusNotifier = packageStatusNotifier,
                 wallpaperPreviewInteractor = activityScopeEntryPoint.interactor(),
@@ -159,7 +175,7 @@ class PreviewActionsViewModelTest {
 
     @Test
     fun informationClicked_preparesInformationFloatingSheet() = runTest {
-        val model = WallpaperModelUtils.getStaticWallpaperModel("testId", "testCollection")
+        val model = WallpaperModelTestUtils.getStaticWallpaperModel("testId", "testCollection")
         wallpaperPreviewRepository.setWallpaperModel(model)
 
         // Simulate click of info button
@@ -171,7 +187,7 @@ class PreviewActionsViewModelTest {
 
     @Test
     fun isInformationVisible_checksIfInformationButtonIsVisible() = runTest {
-        val model = WallpaperModelUtils.getStaticWallpaperModel("testId", "testCollection")
+        val model = WallpaperModelTestUtils.getStaticWallpaperModel("testId", "testCollection")
         wallpaperPreviewRepository.setWallpaperModel(model)
 
         val isInformationButtonVisible = collectLastValue(underTest.isInformationVisible)
@@ -180,7 +196,7 @@ class PreviewActionsViewModelTest {
 
     @Test
     fun isInformationVisible_invisibleWhenHideInformationSheetIsTrue() = runTest {
-        val model = WallpaperModelUtils.getStaticWallpaperModel("testId", "testCollection")
+        val model = WallpaperModelTestUtils.getStaticWallpaperModel("testId", "testCollection")
         wallpaperPreviewRepository.setWallpaperModel(model)
         underTest.hideInformationFloatingSheet.value = true
 
@@ -190,13 +206,13 @@ class PreviewActionsViewModelTest {
 
     @Test
     fun isInformationVisible_invisibleWhenActionUrlNull() = runTest {
-        val model = WallpaperModelUtils.getStaticWallpaperModel("testId", "testCollection")
+        val model = WallpaperModelTestUtils.getStaticWallpaperModel("testId", "testCollection")
         wallpaperPreviewRepository.setWallpaperModel(model)
 
         val isInformationButtonVisible = collectLastValue(underTest.isInformationVisible)
 
         wallpaperPreviewRepository.setWallpaperModel(
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 "testId",
                 "testCollection",
                 actionUrl = null,
@@ -208,13 +224,13 @@ class PreviewActionsViewModelTest {
     @Test
     @EnableFlags(com.android.systemui.shared.Flags.FLAG_EXTENDED_WALLPAPER_EFFECTS)
     fun isInformationVisible_invisibleWhenValidUri() = runTest {
-        val model = WallpaperModelUtils.getStaticWallpaperModel("testId", "testCollection")
+        val model = WallpaperModelTestUtils.getStaticWallpaperModel("testId", "testCollection")
         wallpaperPreviewRepository.setWallpaperModel(model)
 
         val isInformationButtonVisible = collectLastValue(underTest.isInformationVisible)
 
         wallpaperPreviewRepository.setWallpaperModel(
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 "testId",
                 "testCollection",
                 imageWallpaperUri = Uri.parse("test"),
@@ -225,7 +241,7 @@ class PreviewActionsViewModelTest {
 
     @Test
     fun isInformationChecked_checksIfInformationButtonIsChecked() = runTest {
-        val model = WallpaperModelUtils.getStaticWallpaperModel("testId", "testCollection")
+        val model = WallpaperModelTestUtils.getStaticWallpaperModel("testId", "testCollection")
         wallpaperPreviewRepository.setWallpaperModel(model)
 
         val isInformationButtonChecked = collectLastValue(underTest.isInformationChecked)
@@ -238,7 +254,7 @@ class PreviewActionsViewModelTest {
 
     @Test
     fun imageEffectSet_preparesImageEffectFloatingSheet() = runTest {
-        val model = WallpaperModelUtils.getStaticWallpaperModel("testId", "testCollection")
+        val model = WallpaperModelTestUtils.getStaticWallpaperModel("testId", "testCollection")
         wallpaperPreviewRepository.setWallpaperModel(model)
         val effect =
             Effect(id = 1, title = "test effect", type = FakeEffectsController.Effect.FAKE_EFFECT)
@@ -283,7 +299,7 @@ class PreviewActionsViewModelTest {
             }
         val wallpaperInfo = WallpaperInfo(appContext, resolveInfo)
         val liveWallpaperModel =
-            WallpaperModelUtils.getLiveWallpaperModel(
+            WallpaperModelTestUtils.getLiveWallpaperModel(
                 wallpaperId = "testWallpaperId",
                 collectionId = "testCollection",
                 systemWallpaperInfo = wallpaperInfo,
@@ -307,5 +323,83 @@ class PreviewActionsViewModelTest {
 
         val isDeleteVisible = collectLastValue(underTest.isDeleteVisible)
         assertThat(isDeleteVisible()).isTrue()
+    }
+
+    @Test
+    fun editButtonNotShown_whenNoSettingsActivity() = runTest {
+        val packageName = "com.google.android.apps.wallpaper.nexus"
+        val resolveInfo =
+            ResolveInfo().apply {
+                serviceInfo = ServiceInfo()
+                serviceInfo.packageName = packageName
+                serviceInfo.splitName = "wallpaper_cities_ny"
+                serviceInfo.name = "NewYorkWallpaper"
+                serviceInfo.flags = PackageManager.GET_META_DATA
+            }
+        val wallpaperInfo = WallpaperInfo(appContext, resolveInfo)
+
+        val liveWallpaperModel =
+            WallpaperModelTestUtils.getLiveWallpaperModel(
+                wallpaperId = "testWallpaperId",
+                collectionId = "testCollection",
+                systemWallpaperInfo = wallpaperInfo,
+                isApplied = false,
+            )
+        wallpaperPreviewRepository.setWallpaperModel(liveWallpaperModel)
+
+        val isEditVisible = collectLastValue(underTest.isEditVisible)
+
+        assertThat(isEditVisible()).isFalse()
+    }
+
+    @Test
+    fun editButtonShown_whenHasSettingsActivity() = runTest {
+        val packageName = "com.google.android.apps.wallpaper.nexus"
+        val resolveInfo =
+            ResolveInfo().apply {
+                serviceInfo = ServiceInfo()
+                serviceInfo.packageName = packageName
+                serviceInfo.splitName = "wallpaper_cities_ny"
+                serviceInfo.name = "NewYorkWallpaper"
+                serviceInfo.flags = PackageManager.GET_META_DATA
+            }
+        val wallpaperInfo = WallpaperInfo(appContext, resolveInfo)
+        val settingsActivity = "com.myapp.settings"
+        registerIntent(packageName, settingsActivity)
+        val description =
+            WallpaperDescription.Builder()
+                .setComponent(wallpaperInfo.component)
+                .setSettingsActivityOverride(settingsActivity)
+                .build()
+        val liveWallpaperModel =
+            WallpaperModelTestUtils.getLiveWallpaperModel(
+                wallpaperId = "testWallpaperId",
+                collectionId = "testCollection",
+                systemWallpaperInfo = wallpaperInfo,
+                isApplied = false,
+                description = description,
+            )
+        wallpaperPreviewRepository.setWallpaperModel(liveWallpaperModel)
+
+        val isEditVisible = collectLastValue(underTest.isEditVisible)
+
+        assertThat(isEditVisible()).isTrue()
+    }
+
+    private fun registerIntent(packageName: String, className: String) {
+        val intent = Intent().apply { component = ComponentName(packageName, className) }
+        val activityInfo =
+            ActivityInfo().apply {
+                this.packageName = packageName
+                name = className
+                applicationInfo = ApplicationInfo().apply { this.packageName = packageName }
+            }
+        val settingsActivityResolveInfo =
+            ResolveInfo().apply {
+                this.activityInfo = activityInfo
+                isDefault = true
+            }
+        shadowOf(appContext.packageManager)
+            .addResolveInfoForIntent(intent, settingsActivityResolveInfo)
     }
 }

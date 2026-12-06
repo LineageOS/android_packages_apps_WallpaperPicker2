@@ -35,13 +35,13 @@ import com.android.wallpaper.module.InjectorProvider
 import com.android.wallpaper.testing.ShadowWallpaperInfo
 import com.android.wallpaper.testing.TestInjector
 import com.android.wallpaper.testing.WallpaperInfoUtils
-import com.android.wallpaper.testing.WallpaperModelUtils
+import com.android.wallpaper.testing.WallpaperModelTestUtils
 import com.android.wallpaper.util.WallpaperDescriptionUtils.Companion.getCollectionId
 import com.android.wallpaper.util.WallpaperDescriptionUtils.Companion.getEffects
+import com.android.wallpaper.util.WallpaperDescriptionUtils.Companion.getImageUrl
 import com.android.wallpaper.util.WallpaperDescriptionUtils.Companion.getPlaceHolderColor
 import com.android.wallpaper.util.WallpaperDescriptionUtils.Companion.getUniqueId
 import com.android.wallpaper.util.WallpaperDescriptionUtils.Companion.updateMetadata
-import com.android.wallpaper.util.WallpaperDescriptionUtils.Companion.getImageUrl
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -143,7 +143,7 @@ class WallpaperDescriptionUtilsTest {
                 .build()
         val wallpaperInfo = WallpaperInfoUtils.createWallpaperInfo(context, componentName)
         val liveWallpaperModel =
-            WallpaperModelUtils.getLiveWallpaperModel(
+            WallpaperModelTestUtils.getLiveWallpaperModel(
                 wallpaperId = "uniqueId",
                 collectionId = "collectionId",
                 systemWallpaperInfo = wallpaperInfo,
@@ -179,7 +179,7 @@ class WallpaperDescriptionUtilsTest {
             WallpaperDescription.Builder().setComponent(componentName).setId("id").build()
         val wallpaperInfo = WallpaperInfoUtils.createWallpaperInfo(context, componentName)
         val liveWallpaperModel =
-            WallpaperModelUtils.getLiveWallpaperModel(
+            WallpaperModelTestUtils.getLiveWallpaperModel(
                 wallpaperId = "uniqueId",
                 collectionId = "collectionId",
                 systemWallpaperInfo = wallpaperInfo,
@@ -208,7 +208,7 @@ class WallpaperDescriptionUtilsTest {
         val contextUri = Uri.parse("uri://context")
         val cropRect = Rect(1, 2, 3, 4)
         val staticWallpaperModel =
-            WallpaperModelUtils.getStaticWallpaperModel(
+            WallpaperModelTestUtils.getStaticWallpaperModel(
                 wallpaperId = "uniqueId",
                 collectionId = "collectionId",
                 title = "ignored",
@@ -310,13 +310,59 @@ class WallpaperDescriptionUtilsTest {
     }
 
     @Test
-    fun wallpaperDesctiptionToLiveWallpaperModel_succeeds() {
+    fun toLiveWallpaperModel_succeedsWithMinimumFields() {
         setupResolveInfo()
         val componentName = ComponentName(PACKAGE_NAME, CLASS_NAME)
+        val wallpaperDescription =
+            WallpaperDescription.Builder().setComponent(componentName).setId("id").build()
+
+        var liveWallpaperModel = wallpaperDescription.toLiveWallpaperModel(context)
+
+        assertThat(liveWallpaperModel).isNotNull()
+        liveWallpaperModel = liveWallpaperModel!!
+        assertThat(liveWallpaperModel.commonWallpaperData.id.componentName).isEqualTo(componentName)
+        assertThat(liveWallpaperModel.commonWallpaperData.id.uniqueId)
+            .isEqualTo(CLASS_NAME + "_" + "id")
+        assertThat(liveWallpaperModel.commonWallpaperData.id.collectionId)
+            .isEqualTo("image_wallpapers")
+        assertThat(liveWallpaperModel.commonWallpaperData.title).isNull()
+        assertThat(liveWallpaperModel.commonWallpaperData.attributions).isEqualTo(listOf(""))
+        assertThat(liveWallpaperModel.commonWallpaperData.exploreActionUrl).isNull()
+        assertThat(liveWallpaperModel.commonWallpaperData.placeholderColorInfo.wallpaperColors)
+            .isNull()
+        assertThat(liveWallpaperModel.commonWallpaperData.placeholderColorInfo.placeholderColor)
+            .isEqualTo(Color.TRANSPARENT)
+        assertThat(liveWallpaperModel.liveWallpaperData.groupName).isEmpty()
+        assertThat(liveWallpaperModel.liveWallpaperData.systemWallpaperInfo.component)
+            .isEqualTo(componentName)
+        assertThat(liveWallpaperModel.liveWallpaperData.isTitleVisible).isFalse()
+        assertThat(liveWallpaperModel.liveWallpaperData.isApplied).isFalse()
+        assertThat(liveWallpaperModel.liveWallpaperData.isEffectWallpaper).isFalse()
+        assertThat(liveWallpaperModel.liveWallpaperData.effectNames).isEmpty()
+        assertThat(liveWallpaperModel.liveWallpaperData.contextDescription).isNull()
+        assertThat(liveWallpaperModel.liveWallpaperData.description).isEqualTo(wallpaperDescription)
+        assertThat(liveWallpaperModel.liveWallpaperData.supportsMultipleEngines).isFalse()
+        assertThat(liveWallpaperModel.creativeWallpaperData).isNull()
+        assertThat(liveWallpaperModel.internalLiveWallpaperData).isNull()
+    }
+
+    @Test
+    fun toLiveWallpaperModel_succeedsWithAllFields() {
+        // Ignoring:
+        //   thumbnail because it's derived from WallpaperInfo
+        //   crops because they're not considered
+        //   most attributes set by updateMetadata()
+        setupResolveInfo()
+        val componentName = ComponentName(PACKAGE_NAME, CLASS_NAME)
+        val contextUri = Uri.parse("uri://context")
         val wallpaperDescription =
             WallpaperDescription.Builder()
                 .setComponent(componentName)
                 .setId("id")
+                .setTitle("title")
+                .setDescription(listOf("a", "b"))
+                .setContextUri(contextUri)
+                .setContextDescription("contextDescription")
                 .setContent(PersistableBundle().apply { putString("EffectName", "effect") })
                 .build()
 
@@ -329,9 +375,11 @@ class WallpaperDescriptionUtilsTest {
             .isEqualTo(CLASS_NAME + "_" + "id")
         assertThat(liveWallpaperModel.commonWallpaperData.id.collectionId)
             .isEqualTo("image_wallpapers")
-        assertThat(liveWallpaperModel.commonWallpaperData.title).isEqualTo("null")
-        assertThat(liveWallpaperModel.commonWallpaperData.attributions).isEqualTo(listOf("null"))
-        assertThat(liveWallpaperModel.commonWallpaperData.exploreActionUrl).isNull()
+        assertThat(liveWallpaperModel.commonWallpaperData.title).isEqualTo("title")
+        assertThat(liveWallpaperModel.commonWallpaperData.attributions)
+            .isEqualTo(listOf("title", "a", "b"))
+        assertThat(liveWallpaperModel.commonWallpaperData.exploreActionUrl)
+            .isEqualTo(contextUri.toString())
         assertThat(liveWallpaperModel.commonWallpaperData.placeholderColorInfo.wallpaperColors)
             .isNull()
         assertThat(liveWallpaperModel.commonWallpaperData.placeholderColorInfo.placeholderColor)
@@ -343,7 +391,8 @@ class WallpaperDescriptionUtilsTest {
         assertThat(liveWallpaperModel.liveWallpaperData.isApplied).isFalse()
         assertThat(liveWallpaperModel.liveWallpaperData.isEffectWallpaper).isFalse()
         assertThat(liveWallpaperModel.liveWallpaperData.effectNames).isEqualTo("effect")
-        assertThat(liveWallpaperModel.liveWallpaperData.contextDescription).isNull()
+        assertThat(liveWallpaperModel.liveWallpaperData.contextDescription)
+            .isEqualTo("contextDescription")
         assertThat(liveWallpaperModel.liveWallpaperData.description).isEqualTo(wallpaperDescription)
         assertThat(liveWallpaperModel.liveWallpaperData.supportsMultipleEngines).isFalse()
         assertThat(liveWallpaperModel.creativeWallpaperData).isNull()

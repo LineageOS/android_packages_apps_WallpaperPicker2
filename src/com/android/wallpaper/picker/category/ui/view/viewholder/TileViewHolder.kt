@@ -34,6 +34,7 @@ import com.android.wallpaper.picker.customization.ui.viewmodel.ColorUpdateViewMo
 import com.android.wallpaper.util.ResourceUtilsKt
 import com.android.wallpaper.util.SizeCalculator
 import com.bumptech.glide.Glide
+import com.google.android.material.focus.FocusRingDrawable
 
 /** Binds [TileViewModel] to the category tile view. */
 class TileViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
@@ -42,6 +43,15 @@ class TileViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
     private val categorySubtitle: TextView = itemView.requireViewById(R.id.category_title)
     private val wallpaperCategoryImage: ImageView = itemView.requireViewById(R.id.image)
     private val categoryCardView: CardView = itemView.requireViewById(R.id.category)
+
+    private val overlayIcon: ImageView = itemView.findViewById(R.id.overlay_icon)
+
+    var currentBinding: Binding? = null
+
+    interface Binding {
+        /** Destroys the binding in spite of lifecycle state. */
+        fun destroy()
+    }
 
     fun bind(
         item: TileViewModel,
@@ -55,20 +65,23 @@ class TileViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         shouldAnimateColor: () -> Boolean,
         lifecycleOwner: LifecycleOwner,
     ) {
+        currentBinding?.destroy()
+
         wallpaperCategoryImage.contentDescription = item.contentDescription
 
         title.visibility = View.GONE
 
         categorySubtitle.setTextAppearance(R.style.TextAppearance_DeviceDefault_Small_LabelMedium)
-        ColorUpdateBinder.bind(
-            setColor = { color ->
-                title.setTextColor(color)
-                categorySubtitle.setTextColor(color)
-            },
-            color = colorUpdateViewModel.colorOnSurface,
-            shouldAnimate = shouldAnimateColor,
-            lifecycleOwner = lifecycleOwner,
-        )
+        val textBinding =
+            ColorUpdateBinder.bind(
+                setColor = { color ->
+                    title.setTextColor(color)
+                    categorySubtitle.setTextColor(color)
+                },
+                color = colorUpdateViewModel.colorOnSurface,
+                shouldAnimate = shouldAnimateColor,
+                lifecycleOwner = lifecycleOwner,
+            )
 
         val tileSize: Point
         val tileRadius: Int
@@ -99,15 +112,31 @@ class TileViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
 
         wallpaperCategoryImage.getLayoutParams().height = tileSize.y
         categoryCardView.radius = tileRadius.toFloat()
+        FocusRingDrawable.findAndMutate(categoryCardView.foreground)?.focusRingRadius =
+            categoryCardView.radius
 
+        if (item.overlayIcon != null) {
+            overlayIcon.setImageDrawable(item.overlayIcon)
+        }
+
+        var imageBackgroundBinding: ColorUpdateBinder.Binding? = null
         if (item.thumbnailAsset != null) {
             val placeHolderColor =
                 ResourceUtilsKt.getColorAttr(context, android.R.attr.colorSecondary)
-                    ?: context.getColor(R.color.system_secondary)
+                    ?: context.getColor(
+                        com.android.systemui.dynamiccolors.R.color.materialColorSecondary
+                    )
             item.thumbnailAsset.loadDrawable(context, wallpaperCategoryImage, placeHolderColor)
         } else {
             item.defaultDrawable?.let {
                 Glide.with(itemView.context).load(it).into(wallpaperCategoryImage)
+                imageBackgroundBinding =
+                    ColorUpdateBinder.bind(
+                        setColor = { color -> wallpaperCategoryImage.setBackgroundColor(color) },
+                        color = colorUpdateViewModel.colorSurfaceContainerHighest,
+                        shouldAnimate = shouldAnimateColor,
+                        lifecycleOwner = lifecycleOwner,
+                    )
             }
                 ?: wallpaperCategoryImage.setBackgroundColor(
                     context.getColor(R.color.myphoto_background_color)
@@ -126,5 +155,17 @@ class TileViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
             }
             return@setOnKeyListener false
         }
+
+        currentBinding =
+            object : Binding {
+                override fun destroy() {
+                    textBinding.destroy()
+                    imageBackgroundBinding?.destroy()
+                }
+            }
+    }
+
+    fun destroy() {
+        currentBinding?.destroy()
     }
 }

@@ -122,7 +122,7 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
 
         doOnLayout {
             // An embedded activity can be laid out at zero width first.
-            if (expandedContainer.width == 0 || expandedContainer.height == 0) return
+            if (expandedContainer.width == 0 || expandedContainer.height == 0) return@doOnLayout
 
             // For desktop UI, the wallpaper entry does not expand and collapse when scrolling. It
             // is either initially expanded if there are carousel items or collapsed if no items.
